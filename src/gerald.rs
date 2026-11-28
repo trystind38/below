@@ -3,7 +3,8 @@ use rand::Rng;
 
 use crate::{
     GameState, LEVEL_BOTTOM, TILE_SIZE,
-    level::{ActiveLevel, Brick, intro_only},
+    collision_grid::CollisionGrid,
+    level::{ActiveLevel, intro_only},
     loading::{LoadingAssets, despawn_with},
     player::Player,
     shining_road::{FLEE_SPEED_MULT, Scared},
@@ -170,7 +171,7 @@ fn update_gerald_sprite(mut query: Query<(&GeraldDirection, &mut Sprite)>) {
 fn gerald_physics(
     time: Res<Time>,
     mut geralds: Query<(&mut Transform, &mut Gerald)>,
-    bricks: Query<&Transform, (With<Brick>, Without<Gerald>)>, // For testing collisions
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs().min(1. / 30.);
 
@@ -183,8 +184,8 @@ fn gerald_physics(
 
         // Collision with tiles for just gravity
         // FOR EVERY BRICK, if gerald is.. penetrating it, then stop him
-        for brick in &bricks {
-            let (pen, push) = penetration(tf.translation, brick.translation);
+        for brick in grid.near(tf.translation.truncate(), GERALD_SIZE) {
+            let (pen, push) = penetration(tf.translation, brick.extend(0.));
             if pen.x > 0.01 && pen.y > 0.01 {
                 tf.translation.y += pen.y * push.y;
                 gerald.velocity.y = 0.;
@@ -214,7 +215,7 @@ fn gerald_ai(
         ),
         Without<Player>,
     >,
-    bricks: Query<&Transform, (With<Brick>, Without<Gerald>)>, // for testing collisions
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs().min(1. / 30.);
 
@@ -233,8 +234,8 @@ fn gerald_ai(
             tf.translation.x += gerald.velocity.x * dt;
 
             // Same collision check as the other states
-            for brick in &bricks {
-                let (pen, push) = penetration(tf.translation, brick.translation);
+            for brick in grid.near(tf.translation.truncate(), GERALD_SIZE) {
+                let (pen, push) = penetration(tf.translation, brick.extend(0.));
                 if pen.x > 0.01 && pen.y > 0.01 {
                     tf.translation.x += pen.x * push.x;
                     gerald.velocity.x = 0.;
@@ -281,8 +282,8 @@ fn gerald_ai(
                 patrol.distance_remaining -= movement;
 
                 // Messy collision check copy-pasted from gerald_physics()
-                for brick in &bricks {
-                    let (pen, push) = penetration(tf.translation, brick.translation);
+                for brick in grid.near(tf.translation.truncate(), GERALD_SIZE) {
+                    let (pen, push) = penetration(tf.translation, brick.extend(0.));
                     if pen.x > 0.01 && pen.y > 0.01 {
                         tf.translation.x += pen.x * push.x;
                         gerald.velocity.x = 0.;
@@ -308,8 +309,8 @@ fn gerald_ai(
                 tf.translation.x += gerald.velocity.x * dt * 1.5;
 
                 // Messy collision check copy-pasted from gerald_physics()
-                for brick in &bricks {
-                    let (pen, push) = penetration(tf.translation, brick.translation);
+                for brick in grid.near(tf.translation.truncate(), GERALD_SIZE) {
+                    let (pen, push) = penetration(tf.translation, brick.extend(0.));
                     if pen.x > 0.01 && pen.y > 0.01 {
                         tf.translation.x += pen.x * push.x * 1.5; // 1.5 comes from the line above that makes him faster when chasing
                         gerald.velocity.x = 0.;

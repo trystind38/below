@@ -142,7 +142,7 @@ pub fn place_minerals(map: &RoomMap, seed: u64) -> Vec<bool> {
 }
 
 
-fn setup_level(
+pub fn setup_level(
     mut commands: Commands,
     background_image: Res<BackgroundImage>,
     brick_image: Res<BrickImage>,

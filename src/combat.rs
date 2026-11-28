@@ -5,7 +5,8 @@ use crate::{
     forcefield::{ForceField, Vulnerable, damage_taken},
     hivemind::HiveMember,
     hivemind_controller::HiveSpawnQueue,
-    level::{ActiveLevel, Brick},
+    collision_grid::CollisionGrid,
+    level::ActiveLevel,
     loading::despawn_with,
     player::{Player, PlayerSystems},
     shining_road::Scared,
@@ -70,7 +71,7 @@ fn move_bullets(
     time: Res<Time>,
     active: Res<ActiveLevel>,
     mut bullets: Query<(Entity, &mut Transform, &mut Bullet)>,
-    bricks: Query<&Transform, (With<Brick>, Without<Bullet>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs().min(1. / 30.);
     for (entity, mut tf, mut bullet) in &mut bullets {
@@ -82,11 +83,11 @@ fn move_bullets(
             || pos.x > active.bounds_max.x
             || pos.y < active.bounds_min.y
             || pos.y > active.bounds_max.y;
-        let hit_wall = bricks.iter().any(|brick| {
+        let hit_wall = grid.near(pos, BULLET_HIT_SIZE).any(|brick| {
             overlaps(
                 pos,
                 BULLET_HIT_SIZE,
-                brick.translation.truncate(),
+                brick,
                 Vec2::splat(TILE_SIZE),
             )
         });
