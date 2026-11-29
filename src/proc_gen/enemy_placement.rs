@@ -257,7 +257,8 @@ fn is_ceiling_spot(map: &RoomMap, x: i32, y_top: i32) -> bool {
     if !flat_ceiling {
         return false;
     }
-    (0..CEILING_CLEARANCE).all(|dy| !solid(map, x, y_top - dy))
+    // Headroom under this column and both neighbours, so no step or ledge pins the player against it
+    (x - 1..=x + 1).all(|cx| (0..CEILING_CLEARANCE).all(|dy| !solid(map, cx, y_top - dy)))
 }
 
 // `side` is -1 for the left wall, 1 for the right wall

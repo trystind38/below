@@ -4,6 +4,7 @@ mod pathfinding;
 mod amoog;
 mod burst_meter;
 mod camera;
+mod collision_grid;
 mod combat;
 mod forcefield;
 mod gerald;
@@ -129,6 +130,7 @@ fn main() {
             boss_level::BossLevelPlugin,
             level_progress::LevelProgressPlugin
         ))
+        .add_plugins(collision_grid::CollisionGridPlugin)
         // Run the game
         .run();
 }

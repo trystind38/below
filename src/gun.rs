@@ -1,6 +1,7 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::{prelude::*, window::PrimaryWindow};
+use rand::Rng;
 
 use crate::{
     GameState,
@@ -16,6 +17,9 @@ const BULLET_SPEED: f32 = 900.;
 const BULLET_LIFETIME: f32 = 1.5;
 const BULLET_SIZE: Vec2 = Vec2::new(10., 4.);
 const BULLET_COLOR: Color = Color::srgb(235. / 255., 211. / 255., 32. / 255.);
+// Random pitch range so repeated shots don't sound identical
+const SHOT_SPEED_MIN: f32 = 0.9;
+const SHOT_SPEED_MAX: f32 = 1.1;
 
 // Hand position from the body sprite's center, in sprite pixels
 const PIVOT: Vec2 = Vec2::new(3., -2.);
@@ -42,6 +46,9 @@ pub struct Gun {
 #[derive(Resource)]
 struct GunImage(Handle<Image>);
 
+#[derive(Resource)]
+struct GunSound(Handle<AudioSource>);
+
 pub struct GunPlugin;
 impl Plugin for GunPlugin {
     fn build(&self, app: &mut App) {
@@ -64,6 +71,10 @@ fn load_gun(
     let image: Handle<Image> = asset_server.load("player/player_gun.png");
     loading_assets.0.push(image.clone().untyped());
     commands.insert_resource(GunImage(image));
+
+    let sound: Handle<AudioSource> = asset_server.load("sounds/combat/gun.ogg");
+    loading_assets.0.push(sound.clone().untyped());
+    commands.insert_resource(GunSound(sound));
 }
 
 fn track_cursor(
@@ -139,6 +150,7 @@ fn fire_gun(
     mouse: Res<ButtonInput<MouseButton>>,
     damage: Single<&Damage, With<Player>>,
     gun: Single<&mut Gun>,
+    gun_sound: Res<GunSound>,
     mut sounds: MessageWriter<SoundEvent>,
 ) {
     let mut gun = gun.into_inner();
@@ -163,4 +175,10 @@ fn fire_gun(
         },
     ));
     sounds.write(SoundEvent::new(gun.muzzle, SoundKind::Shot));
+
+    let speed = rand::thread_rng().gen_range(SHOT_SPEED_MIN..=SHOT_SPEED_MAX);
+    commands.spawn((
+        AudioPlayer(gun_sound.0.clone()),
+        PlaybackSettings::DESPAWN.with_speed(speed),
+    ));
 }

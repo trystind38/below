@@ -5,7 +5,8 @@ use crate::{
     camera::CameraTarget,
     combat::blink_color,
     gun::CursorWorld,
-    level::{ActiveLevel, Brick},
+    collision_grid::CollisionGrid,
+    level::ActiveLevel,
     loading::{LoadingAssets, despawn_with},
     shining_road::ShiningRoad,
     sound::{SoundEvent, SoundKind},
@@ -22,8 +23,6 @@ const JUMP_BUFFER: f32 = 0.1;
 const FAST_FALL_MULT: f32 = 1.3;
 const FAST_FALL_KICK: f32 = 150.;
 const AIR_ACCEL: f32 = 3000.;
-// TEMP testing: unlimited midair jumps while levels aren't all traversable. 
-const INFINITE_JUMPS: bool = true;
 
 const FRAME_SIZE: u32 = 32;
 const WALK_FRAMES: usize = 4;
@@ -171,7 +170,7 @@ fn move_player(
         Has<Frozen>,
         Has<ShiningRoad>,
     )>,
-    bricks: Query<&Transform, (With<Brick>, Without<Player>)>,
+    grid: Res<CollisionGrid>,
     mut sounds: MessageWriter<SoundEvent>,
 ) {
     let (mut tf, mut player, speed, frozen, shining) = player.into_inner();
@@ -208,7 +207,7 @@ fn move_player(
     if keys.any_just_pressed([KeyCode::Space, KeyCode::KeyW, KeyCode::ArrowUp]) {
         player.jump_buffer = JUMP_BUFFER;
     }
-    if (player.grounded || INFINITE_JUMPS) && player.jump_buffer > 0. {
+    if player.grounded && player.jump_buffer > 0. {
         player.vel.y = JUMP_SPEED;
         player.jump_buffer = 0.;
     }
@@ -228,8 +227,8 @@ fn move_player(
     player.vel.y = (player.vel.y - GRAVITY * fall_mult * dt).max(-MAX_FALL_SPEED * fall_mult);
 
     tf.translation.x += player.vel.x * dt;
-    for brick in &bricks {
-        let (pen, push) = penetration(tf.translation, brick.translation);
+    for brick in grid.near(tf.translation.truncate(), PLAYER_SIZE) {
+        let (pen, push) = penetration(tf.translation, brick.extend(0.));
         if pen.x > SKIN && pen.y > SKIN {
             tf.translation.x += pen.x * push.x;
             player.vel.x = 0.;
@@ -240,8 +239,8 @@ fn move_player(
     let fall_speed = -player.vel.y;
     tf.translation.y += player.vel.y * dt;
     player.grounded = false;
-    for brick in &bricks {
-        let (pen, push) = penetration(tf.translation, brick.translation);
+    for brick in grid.near(tf.translation.truncate(), PLAYER_SIZE) {
+        let (pen, push) = penetration(tf.translation, brick.extend(0.));
         if pen.x > SKIN && pen.y > SKIN {
             tf.translation.y += pen.y * push.y;
             player.grounded |= push.y > 0.;

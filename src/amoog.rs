@@ -3,7 +3,8 @@ use rand::Rng;
 
 use crate::{
     GameState, TILE_SIZE,
-    level::{ActiveLevel, Brick, intro_only},
+    collision_grid::CollisionGrid,
+    level::{ActiveLevel, intro_only},
     loading::{LoadingAssets, despawn_with},
     player::{PLAYER_SIZE, Player},
     shining_road::{FLEE_SPEED_MULT, Scared},
@@ -195,7 +196,7 @@ fn amoog_decision_tree(
     mut sounds: MessageReader<SoundEvent>,
     player: Single<&Health, With<Player>>,
     mut amoogs: Query<(&Transform, &mut Amoog, &mut AmoogState)>,
-    bricks: Query<&Transform, (With<Brick>, Without<Amoog>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let now = time.elapsed_secs();
     let dt = time.delta_secs();
@@ -226,7 +227,7 @@ fn amoog_decision_tree(
                     AmoogState::Listen
                 } else if distance < KEEP_AWAY
                     && !overhead(pos, heard.pos)
-                    && !blocked(pos, away, &bricks, &active)
+                    && !blocked(pos, away, &grid, &active)
                 {
                     AmoogState::Retreat
                 } else if distance <= FIRE_RANGE {
@@ -272,7 +273,7 @@ fn overhead(pos: Vec2, target: Vec2) -> bool {
 fn blocked(
     pos: Vec2,
     dir: f32,
-    bricks: &Query<&Transform, (With<Brick>, Without<Amoog>)>,
+    grid: &CollisionGrid,
     active: &ActiveLevel,
 ) -> bool {
     let probe_pos = pos + Vec2::X * dir * (AMOOG_SIZE.x + PROBE) / 2.;
@@ -280,11 +281,11 @@ fn blocked(
     if probe_pos.x < active.bounds_min.x || probe_pos.x > active.bounds_max.x {
         return true;
     }
-    bricks.iter().any(|brick| {
+    grid.near(probe_pos, probe_size).any(|brick| {
         overlaps(
             probe_pos,
             probe_size,
-            brick.translation.truncate(),
+            brick,
             Vec2::splat(TILE_SIZE),
         )
     })
@@ -298,7 +299,7 @@ fn amoog_movement(
         (&mut Transform, &mut Amoog, &AmoogState, &MoveSpeed, Has<Scared>),
         Without<Player>,
     >,
-    bricks: Query<&Transform, (With<Brick>, Without<Amoog>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs();
 
@@ -325,8 +326,8 @@ fn amoog_movement(
         amoog.velocity.y = (amoog.velocity.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
 
         tf.translation.x += amoog.velocity.x * dt;
-        for brick in &bricks {
-            let (pen, push) = penetration(tf.translation, brick.translation);
+        for brick in grid.near(tf.translation.truncate(), AMOOG_SIZE) {
+            let (pen, push) = penetration(tf.translation, brick.extend(0.));
             if pen.x > SKIN && pen.y > SKIN {
                 tf.translation.x += pen.x * push.x;
                 amoog.velocity.x = 0.;
@@ -335,8 +336,8 @@ fn amoog_movement(
         }
 
         tf.translation.y += amoog.velocity.y * dt;
-        for brick in &bricks {
-            let (pen, push) = penetration(tf.translation, brick.translation);
+        for brick in grid.near(tf.translation.truncate(), AMOOG_SIZE) {
+            let (pen, push) = penetration(tf.translation, brick.extend(0.));
             if pen.x > SKIN && pen.y > SKIN {
                 tf.translation.y += pen.y * push.y;
                 amoog.velocity.y = 0.;

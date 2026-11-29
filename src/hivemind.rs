@@ -4,7 +4,7 @@ use rand::Rng;
 use crate::{
     GameState, LEVEL_BOTTOM, TILE_SIZE,
     hivemind_controller::{HIVE_SIZE, Hive, HiveFlower},
-    level::Brick,
+    collision_grid::CollisionGrid,
     loading::{LoadingAssets, despawn_with},
     player::Player,
     stats::{Damage, HIVEMIND, Health, HitCooldown, Hitbox, MoveSpeed},
@@ -275,7 +275,7 @@ fn hivemind_ai(
         (Entity, &Transform, &mut HiveFlower),
         (With<HiveFlower>, Without<Hivemind>),
     >,
-    bricks: Query<&Transform, (With<Brick>, Without<Hivemind>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs().min(1. / 30.);
     let (player_tf, player_box) = *player;
@@ -296,21 +296,8 @@ fn hivemind_ai(
                 PATROLLER_ALTITUDE
             };
 
-            let ground_below = bricks
-                .iter()
-                .filter_map(|brick_tf| {
-                    let brick_pos = brick_tf.translation.truncate();
-                    let horizontal_overlap =
-                        (brick_pos.x - position.x).abs() < (HIVEMIND_SIZE.x + TILE_SIZE) / 2.;
-                    let ground_top = brick_pos.y + TILE_SIZE / 2.;
-
-                    if horizontal_overlap && ground_top <= position.y {
-                        Some(ground_top)
-                    } else {
-                        None
-                    }
-                })
-                .max_by(|a, b| a.total_cmp(b));
+            let ground_below =
+                grid.ground_below(position.x, (HIVEMIND_SIZE.x + TILE_SIZE) / 2., position.y);
 
             if let Some(ground_top) = ground_below {
                 let altitude = position.y - HIVEMIND_SIZE.y / 2. - ground_top;
@@ -542,8 +529,8 @@ fn hivemind_ai(
                             }
 
                             //looks ahead for walls, measuring from the edges of the bug.
-                            let obstacle_ahead = bricks.iter().any(|brick_tf| {
-                                let brick_pos = brick_tf.translation.truncate();
+                            let look_ahead = HIVEMIND_SIZE + Vec2::X * 50.;
+                            let obstacle_ahead = grid.near(position, look_ahead).any(|brick_pos| {
 
                                 // Distance from the bug's center to the brick's center.
                                 let center_ahead = (brick_pos.x - position.x) * patrol.direction;
@@ -573,22 +560,11 @@ fn hivemind_ai(
 
                                 //finds the highest brick surface directly beneath the bug.
                                 let bug_bottom = position.y - HIVEMIND_SIZE.y / 2.;
-                                let ground_below = bricks
-                                    .iter()
-                                    .filter_map(|brick_tf| {
-                                        let brick_pos = brick_tf.translation.truncate();
-                                        let horizontal_overlap = (brick_pos.x - position.x).abs()
-                                            < (HIVEMIND_SIZE.x + TILE_SIZE) / 2.;
-                                        let ground_top = brick_pos.y + TILE_SIZE / 2.;
-                                        let beneath_bug = ground_top <= bug_bottom + 4.;
-
-                                        if horizontal_overlap && beneath_bug {
-                                            Some(ground_top)
-                                        } else {
-                                            None
-                                        }
-                                    })
-                                    .max_by(|a, b| a.total_cmp(b));
+                                let ground_below = grid.ground_below(
+                                    position.x,
+                                    (HIVEMIND_SIZE.x + TILE_SIZE) / 2.,
+                                    bug_bottom + 4.,
+                                );
 
                                 if let Some(ground_top) = ground_below {
                                     let target_y =
@@ -689,7 +665,7 @@ fn hivemind_collision(
             With<Hivemind>,
         >,
     )>,
-    bricks: Query<&Transform, (With<Brick>, Without<Hivemind>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs().min(1. / 30.);
 
@@ -700,9 +676,6 @@ fn hivemind_collision(
         .map(|(entity, tf)| (entity, tf.translation.truncate()))
         .collect();
 
-    //positions of all bricks
-    let brick_positions: Vec<Vec2> = bricks.iter().map(|tf| tf.translation.truncate()).collect();
-
     for (entity, mut tf, mut hivemind, mut patrol, state) in hiveminds.p1().iter_mut() {
         handle_hivemind_collisions(
             entity,
@@ -711,7 +684,7 @@ fn hivemind_collision(
             &mut patrol,
             state,
             &positions,
-            &brick_positions,
+            &grid,
             dt,
         );
     }
@@ -725,7 +698,7 @@ fn handle_hivemind_collisions(
     patrol: &mut HivemindPatrol,
     state: &HivemindState,
     positions: &[(Entity, Vec2)],
-    brick_positions: &[Vec2],
+    grid: &CollisionGrid,
     dt: f32,
 ) {
     //remembers the intended horizontal direction before collisions.
@@ -760,8 +733,8 @@ fn handle_hivemind_collisions(
     //checks collisions against bricks.
     let mut blocked_horizontally = false;
 
-    for brick_pos in brick_positions {
-        if resolve_brick_collision(tf, &mut hivemind.velocity, *brick_pos) {
+    for brick_pos in grid.near(tf.translation.truncate(), HIVEMIND_SIZE) {
+        if resolve_brick_collision(tf, &mut hivemind.velocity, brick_pos) {
             blocked_horizontally = true;
         }
     }
@@ -781,11 +754,11 @@ fn handle_hivemind_collisions(
         let climb_amount = CLIMB_SPEED * dt;
         let climb_position = tf.translation.truncate() + Vec2::Y * climb_amount;
 
-        let blocked_above = brick_positions.iter().any(|brick_pos| {
+        let blocked_above = grid.near(climb_position, HIVEMIND_SIZE).any(|brick_pos| {
             overlaps(
                 climb_position,
                 HIVEMIND_SIZE,
-                *brick_pos,
+                brick_pos,
                 Vec2::splat(TILE_SIZE),
             )
         });
@@ -796,7 +769,10 @@ fn handle_hivemind_collisions(
             let bug_bottom = tf.translation.y - HIVEMIND_SIZE.y / 2.;
             let mut above_obstacle = true;
 
-            for brick_pos in brick_positions {
+            // Any brick just ahead whose top is at or above the bug's feet, however high
+            let (x0, x1) = ahead(tf.translation.x, hivemind.climb_direction, (HIVEMIND_SIZE.x + TILE_SIZE) / 2. + CLIMB_CLEARANCE);
+            let floor = bug_bottom - CLIMB_CLEARANCE - TILE_SIZE / 2.;
+            for brick_pos in grid.column(x0, x1, floor, f32::INFINITY) {
                 let horizontal_gap = (brick_pos.x - tf.translation.x) * hivemind.climb_direction;
                 let brick_top = brick_pos.y + TILE_SIZE / 2.;
 
@@ -813,7 +789,9 @@ fn handle_hivemind_collisions(
                 tf.translation.x += hivemind.climb_direction * PATROL_SPEED * dt;
 
                 //checks whether we've passed the obstacle.
-                let obstacle_still_ahead = brick_positions.iter().any(|brick_pos| {
+                // Any brick just ahead in the column, at any height
+                let (x0, x1) = ahead(tf.translation.x, hivemind.climb_direction, (HIVEMIND_SIZE.x + TILE_SIZE) / 2.);
+                let obstacle_still_ahead = grid.column(x0, x1, f32::NEG_INFINITY, f32::INFINITY).any(|brick_pos| {
                     let horizontal_gap =
                         (brick_pos.x - tf.translation.x) * hivemind.climb_direction;
 
@@ -835,6 +813,12 @@ fn handle_hivemind_collisions(
             hivemind.velocity.x = patrol.direction * PATROL_SPEED;
         }
     }
+}
+
+// x range from `x` to `reach` ahead in direction `dir`
+fn ahead(x: f32, dir: f32, reach: f32) -> (f32, f32) {
+    let end = x + reach * dir;
+    (x.min(end), x.max(end))
 }
 
 fn update_pollen_particles(
