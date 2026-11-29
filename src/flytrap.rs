@@ -4,7 +4,8 @@ use bevy::prelude::*;
 
 use crate::{
     GameState, LEVEL_BOTTOM, TILE_SIZE,
-    level::{ActiveLevel, Brick, intro_only},
+    collision_grid::CollisionGrid,
+    level::{ActiveLevel, intro_only},
     loading::{LoadingAssets, despawn_with},
     proc_gen::enemy_placement::FlytrapFacing,
     player::{Player, PlayerSystems},
@@ -181,7 +182,7 @@ fn move_fireballs(
     time: Res<Time>,
     active: Res<ActiveLevel>,
     mut fireballs: Query<(Entity, &mut Transform, &mut Fireball)>,
-    bricks: Query<&Transform, (With<Brick>, Without<Fireball>)>,
+    grid: Res<CollisionGrid>,
 ) {
     let dt = time.delta_secs();
     for (entity, mut tf, mut fireball) in &mut fireballs {
@@ -196,11 +197,11 @@ fn move_fireballs(
         let pos = tf.translation.truncate();
         let (min, max) = (active.bounds_min, active.bounds_max);
         let left_level = pos.x < min.x || pos.x > max.x || pos.y < min.y || pos.y > max.y;
-        let hit_wall = bricks.iter().any(|brick| {
+        let hit_wall = grid.near(pos, FIREBALL_SIZE).any(|brick| {
             overlaps(
                 pos,
                 FIREBALL_SIZE,
-                brick.translation.truncate(),
+                brick,
                 Vec2::splat(TILE_SIZE),
             )
         });
