@@ -2,6 +2,7 @@ use bevy::{prelude::*, window::PresentMode};
 
 mod pathfinding;
 mod amoog;
+mod boss;
 mod burst_meter;
 mod camera;
 mod collision_grid;
@@ -127,8 +128,11 @@ fn main() {
             proc_gen::terrain_features::TerrainFeaturesPlugin,
             pathfinding::astar_demo::AStarDemoPlugin,
             ambience::AmbiencePlugin,
+        ))
+        .add_plugins((
             boss_level::BossLevelPlugin,
-            level_progress::LevelProgressPlugin
+            boss::BossPlugin,
+            level_progress::LevelProgressPlugin,
         ))
         .add_plugins(collision_grid::CollisionGridPlugin)
         // Run the game

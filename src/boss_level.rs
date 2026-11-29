@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    boss::{BossSheet, spawn_boss},
     GameState, TILE_SIZE, WIN_H, WIN_W,
     level::{ActiveLevel, Brick, BrickImage, spawn_tile},
     player::{PLAYER_SIZE, Player},
@@ -14,7 +15,7 @@ use crate::{
 const VIEW_SCALE: f32 = 5. / 6.;
 
 const DOOR_ROWS: usize = 3; // entrance height in tiles (the player is 64 tall)
-const ARENA_LEFT: usize = 4; // first arena column; the doorway is the column right before it
+pub const ARENA_LEFT: usize = 4; // first arena column; the doorway is the column right before it
 
 // The door that leads here lives in level_progress.rs. This file builds the arena
 // and locks the doorway behind the player.
@@ -47,7 +48,7 @@ fn lock_tiles() -> Vec<Vec2> {
         .collect()
 }
 
-fn is_boss_level(active: &ActiveLevel) -> bool {
+pub fn is_boss_level(active: &ActiveLevel) -> bool {
     active.map.is_some() && active.spawn == boss_spawn()
 }
 
@@ -98,6 +99,7 @@ pub fn boss_level() -> ActiveLevel {
 fn seal_boss_door(
     mut commands: Commands,
     active: Res<ActiveLevel>,
+    sheet: Res<BossSheet>,
     brick_image: Res<BrickImage>,
     player: Single<&Transform, With<Player>>,
     bricks: Query<&Transform, With<Brick>>,
@@ -116,4 +118,7 @@ fn seal_boss_door(
     for pos in tiles {
         spawn_tile(&mut commands, &brick_image, pos.extend(1.));
     }
+    spawn_boss(&mut commands, &sheet);
+    
+
 }
