@@ -1,9 +1,13 @@
 use bevy::{
-    color::palettes::css::*, prelude::*
+    color::palettes::css::*,
+    prelude::*,
 };
 
 use crate::{
-    TILE_SIZE, level::ActiveLevel, pathfinding::astar::{Neighbors, NodeGraph, TraversalType, astar_path, manhattan_distance_heuristic}, proc_gen::room_generation::{RoomMap, TileType},
+    TILE_SIZE,
+    level::ActiveLevel,
+    pathfinding::astar::*,
+    proc_gen::room_generation::{RoomMap, TileType},
 };
 
 
@@ -12,7 +16,10 @@ use crate::{
 pub struct NavNodeVisual;
 
 impl NavNodeVisual {
-    fn new(icon: Handle<Image>, t: (f32, f32, f32)) -> (Sprite, Transform, NavNodeVisual) {(
+    fn new(
+        icon: Handle<Image>,
+        t: (f32, f32, f32)
+    ) -> (Sprite, Transform, NavNodeVisual) {(
         Sprite::from_image(icon),
         Transform {
             translation: Vec3::new(t.0, t.1, t.2),
@@ -24,13 +31,21 @@ impl NavNodeVisual {
 
 
 
-fn grid_to_world(x: i32, y: i32, z: f32) -> (f32, f32, f32) {(
+pub fn grid_to_world(
+    x: i32,
+    y: i32,
+    z: f32
+) -> (f32, f32, f32) {(
     (x as f32 + 0.5) * TILE_SIZE,
     (y as f32 + 0.5) * TILE_SIZE,
     z as f32
 )}
 
-fn to_index(x: usize, y: usize, width: usize) -> usize {
+fn to_index(
+    x: usize,
+    y: usize,
+    width: usize
+) -> usize {
     (y * width) + x
 }
 
@@ -78,14 +93,23 @@ fn draw_line(
 
 
 
-fn is_walkable(map: &RoomMap, x: usize, y: usize) -> bool {
-    let above_tile = to_index(x, y + 1, map.width);
-    if above_tile >= map.tiles.len() {
-        false
-    } else {
-        matches!(map.tiles[to_index(x, y, map.width)], TileType::Wall)
-        && matches!(map.tiles[above_tile], TileType::Empty)
+fn is_walkable(
+    map: &RoomMap,
+    x: usize,
+    y: usize
+) -> bool {
+    // Prevent any coordinates not even on the map
+    if x >= map.width || y + 1 >= map.height {
+        return false;
     }
+
+    let current_tile = to_index(x, y, map.width);
+    let above_tile = to_index(x, y + 1, map.width);
+
+    matches!(
+        map.tiles[current_tile], TileType::Wall)
+        && matches!(map.tiles[above_tile], TileType::Empty
+    )
 }
 
 pub fn find_walkable_tiles(
@@ -131,7 +155,7 @@ pub fn identify_neighbors(
     // Add every simple left or right neighbor on the same x plane
     for &current_node in walkable_tiles {
         // New set of neighbors for each node
-        let mut neighbors: Neighbors = Vec::new();
+        let mut neighbors: Vec<Neighbor> = Vec::new();
 
 
 
@@ -142,7 +166,11 @@ pub fn identify_neighbors(
             // If there's a node left or right that is traversable
             let possible = current_node + IVec2::new(direction, 0);
             if walkable_tiles.contains(&possible) {
-                neighbors.push((possible, 1, TraversalType::Walk));
+                neighbors.push( Neighbor {
+                    position: possible,
+                    traversal_cost: 1,
+                    traversal_type: TraversalType::Walk,
+                });
 
                 // // Debug draw neighbor connection
                 // let home = Vec2::new((current_node.x as f32 + 0.5) * TILE_SIZE, (current_node.y as f32 + 0.5) * TILE_SIZE);
@@ -204,8 +232,12 @@ pub fn identify_neighbors(
                         let cost = manhattan_distance_heuristic(current_node, possible);
 
                         // Only if the node with the jump TraversalType isn't already there
-                        if !neighbors.iter().any(|(node, _, traversal_type)| *node == possible && *traversal_type == TraversalType::Fall) {
-                            neighbors.push((possible, cost, TraversalType::Jump));
+                        if !neighbors.iter().any(|neighbor| neighbor.position == possible && neighbor.traversal_type == TraversalType::Jump) {
+                            neighbors.push( Neighbor {
+                                position: possible,
+                                traversal_cost: cost,
+                                traversal_type: TraversalType::Jump
+                            });
 
                             // // Debug draw neighbor connection
                             // // add 1 to the position so there's room for parallel connections of the "Jump" traversal type
@@ -249,8 +281,12 @@ pub fn identify_neighbors(
                         let cost = manhattan_distance_heuristic(current_node, possible);
 
                         // Only if the node with the fall TraversalType isn't already there
-                        if !neighbors.iter().any(|(node, _, traversal_type)| *node == possible && *traversal_type == TraversalType::Fall) {
-                            neighbors.push((possible, cost, TraversalType::Fall));
+                        if !neighbors.iter().any(|neighbor| neighbor.position == possible && neighbor.traversal_type == TraversalType::Fall) {
+                            neighbors.push(Neighbor {
+                                position: possible,
+                                traversal_cost: cost,
+                                traversal_type: TraversalType::Fall
+                            });
 
                             // // Debug draw neighbor connection
                             // // add 1 to the position so there's room for parallel connections of the "Jump" traversal type

@@ -23,6 +23,61 @@ const ARRIVE_DISTANCE: f32 = 4.;
 const GRAVITY: f32 = 1500.; // Less gravity because he's smaller
 const MAX_FALL_SPEED: f32 = 1200.;
 
+// Pathfinding Navigation
+// Delay to not make him too cracked
+const AI_TICK: f32 = 1.0;
+
+// Shouldn't be noticeable
+const MAX_WAKE_DISTANCE: f32 = 800.0;
+
+
+// Pathfinding Navigation
+// This section was smooshed into Gerald's code to make him work with the A* node graph
+use crate::pathfinding::astar::*;
+
+#[derive(Component, Default)]
+pub struct GeraldNavigation {
+    pub current_node: Option<IVec2>,
+    pub target_node: Option<IVec2>,
+    pub path: Path,
+    pub next_step: usize,
+    pub update_timer: Timer,
+}
+
+impl GeraldNavigation {
+    fn new() -> GeraldNavigation {
+        GeraldNavigation {
+            current_node: None,
+            target_node: None,
+            path: Vec::new(),
+            next_step: 1,
+            update_timer: Timer::from_seconds(
+                AI_TICK,
+                TimerMode::Once,
+            ),
+        }
+    }
+}
+
+pub fn nearest_node(
+    position: Vec2,
+    graph: &NodeGraph,
+) -> Option<IVec2> {
+    // Find the IVec2 key in neighbors that produces the smallest distance to the given position
+    graph.neighbors.keys().copied().min_by(|a, b| {
+        let a_position = (a.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+        let b_position = (b.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+
+        a_position
+            .distance_squared(position)
+            .total_cmp(&b_position.distance_squared(position))
+    })
+}
+
+// End of Pathfinding Navigation
+
+
+
 #[derive(Component, Default)]
 pub struct Gerald {
     pub velocity: Vec2,
@@ -72,7 +127,7 @@ impl Plugin for GeraldPlugin {
                     spawn_level_geralds.run_if(not(intro_only)),
                 ),
             )
-            .add_systems(Update, (gerald_state_change, update_gerald_sprite))
+            .add_systems(Update, (/*gerald_state_change,*/ update_gerald_sprite))
             .add_systems(
                 // Certain functions should be in FixedUpdate, especially physics and movement related ones
                 FixedUpdate,
@@ -142,6 +197,10 @@ fn spawn_gerald_at(commands: &mut Commands, sheet: &GeraldSheet, pos: Vec2) {
         ),
         Transform::from_translation(pos.extend(2.)).with_scale(Vec3::splat(SPRITE_SCALE)),
         Gerald::default(),
+
+        // Pathfinding Navigation
+        GeraldNavigation::new(),
+
         GERALD.bundle(),
         Hitbox(GERALD_SIZE),
         HitCooldown::default(),
@@ -172,10 +231,12 @@ fn gerald_physics(
     time: Res<Time>,
     mut geralds: Query<(&mut Transform, &mut Gerald)>,
     grid: Res<CollisionGrid>,
-) {
+) { 
     let dt = time.delta_secs().min(1. / 30.);
 
     for (mut tf, mut gerald) in &mut geralds {
+        gerald.grounded = false;
+
         // Apply gravity
         gerald.velocity.y = (gerald.velocity.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
 
@@ -189,6 +250,11 @@ fn gerald_physics(
             if pen.x > 0.01 && pen.y > 0.01 {
                 tf.translation.y += pen.y * push.y;
                 gerald.velocity.y = 0.;
+
+                // Handle setting gerald grounded when pushing him up
+                if push.y > 0. {
+                    gerald.grounded = true;
+                }
             }
         }
     }
@@ -203,6 +269,7 @@ fn penetration(gerald: Vec3, tile: Vec3) -> (Vec2, Vec2) {
 fn gerald_ai(
     time: Res<Time>,
     active: Res<ActiveLevel>,
+    node_graph: Res<NodeGraph>,
     player: Single<&Transform, With<Player>>,
     mut geralds: Query<
         (
@@ -212,14 +279,26 @@ fn gerald_ai(
             &mut GeraldPatrol,
             &GeraldState,
             Has<Scared>,
+            &mut GeraldNavigation,
         ),
         Without<Player>,
     >,
     grid: Res<CollisionGrid>,
 ) {
+
+
     let dt = time.delta_secs().min(1. / 30.);
 
-    for (mut tf, mut gerald, mut direction, mut patrol, state, scared) in &mut geralds {
+    for (mut tf, mut gerald, mut direction, mut patrol, state, scared, mut navigation) in &mut geralds {
+
+        // Not even do anything if not within a range of the palyer
+        let player_position = player.translation.truncate();
+        if player_position.distance(tf.translation.truncate()) > MAX_WAKE_DISTANCE {
+            continue;
+        }
+
+        // Tick for update delay
+        navigation.update_timer.tick(time.delta());
 
         // Shining Road: a scared Gerald runs away from the player and does nothing else
         if scared {
@@ -250,6 +329,14 @@ fn gerald_ai(
             );
             continue;
         }
+
+        // Pathfinding Navigation: Set current node and current target node
+        navigation.current_node = nearest_node(tf.translation.truncate(), &node_graph);
+        // Get node CLOSEST to the last known location thing
+        navigation.target_node = gerald.last_known.and_then(|position| {
+            nearest_node(position, &node_graph)
+        });
+
 
         match *state {
             // Idle - Gerald wil stand still. Unlikely that he ever has to go into this state.
@@ -291,28 +378,79 @@ fn gerald_ai(
                 }
             }
 
-            // Chase - Gerald will follow player to where he sees them.
-            // TODO: Can either be triggered by sight (near) or sound (further)
+            // Updated for Pathfinding Navigation
+            // Chase
             GeraldState::Chase => {
-                let distance =
-                    gerald.last_known.unwrap_or(player.translation.truncate()).x - tf.translation.x;
+                let Some(current_node) = navigation.current_node else {
+                    continue;
+                };
+                let Some(target_node) = navigation.target_node else {
+                    continue;
+                };
 
-                if distance > 0. {
-                    gerald.velocity.x = GERALD_SPEED;
+                // Set navigation path
+                if navigation.path.is_empty()
+                    || navigation.update_timer.is_finished()
+                {
+                    navigation.path = astar_path(current_node, target_node, &node_graph).unwrap_or_default();
+                    navigation.next_step = 1;
+                    navigation.update_timer.reset();
+                }
+
+                // Find curent position in path
+                if let Some(step) = navigation.path.iter().position(|node| *node == current_node) {
+                    navigation.next_step = step + 1;
+                }
+
+                // Get the next node in the path
+                let Some(&next_node) = navigation.path.get(navigation.next_step) else {
+                    gerald.velocity.x = 0.;
+                    continue;
+                };
+
+                // Deal with how he's supposed to travel to the next node that was just found
+                let traversal_type =
+                    node_graph.neighbors.get(&current_node).and_then(|neighbors| {
+                        neighbors.iter().find(|Neighbor {position: node, traversal_cost: _, traversal_type: _}| *node == next_node)
+                    })
+                    .map(|Neighbor {position:_, traversal_cost:_, traversal_type}| *traversal_type).unwrap_or(TraversalType::Walk);
+
+                // Basically, from the current node, find the node inside the node_graph resource where
+                // the node == the next node and return the traversal OR just Walk in case....
+
+                // Get world coordinates from the grid position
+                let next_position = (next_node.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+
+                let horizontal_direction = (next_position.x - tf.translation.x).signum();
+
+                // Handle jumping for just 1 block, mathematically speaking
+                // The velocity.y set to 340 should limit him, just ignore how he'll try to get to you forever
+                if traversal_type == TraversalType::Jump && gerald.grounded {
+                    gerald.velocity.y = 340.;
+                    gerald.grounded = false;
+                }
+
+                // Set velocity to head towards the node
+                gerald.velocity.x = horizontal_direction * GERALD_SPEED * 1.5;
+
+                // Ensure he isn't moving backwards
+                if horizontal_direction >= 0. {
                     *direction = GeraldDirection::Right;
                 } else {
-                    gerald.velocity.x = -GERALD_SPEED;
                     *direction = GeraldDirection::Left;
                 }
 
-                // Gerald will go 1.5 times faster when he's chasing
-                tf.translation.x += gerald.velocity.x * dt * 1.5;
+                tf.translation.x += gerald.velocity.x * dt;
 
-                // Messy collision check copy-pasted from gerald_physics()
+                // Horizontal collision handling
                 for brick in grid.near(tf.translation.truncate(), GERALD_SIZE) {
-                    let (pen, push) = penetration(tf.translation, brick.extend(0.));
+                    let (pen, push) = penetration(
+                        tf.translation,
+                        brick.extend(0.),
+                    );
+
                     if pen.x > 0.01 && pen.y > 0.01 {
-                        tf.translation.x += pen.x * push.x * 1.5; // 1.5 comes from the line above that makes him faster when chasing
+                        tf.translation.x += pen.x * push.x;
                         gerald.velocity.x = 0.;
                     }
                 }
@@ -342,28 +480,28 @@ fn gerald_ai(
     }
 }
 
-// Temporary state changing for demo
-fn gerald_state_change(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut geralds: Query<&mut GeraldState>,
-) {
-    let next = if keyboard.just_pressed(KeyCode::KeyU) {
-        GeraldState::Idle
-    } else if keyboard.just_pressed(KeyCode::KeyI) {
-        GeraldState::Patrol
-    } else if keyboard.just_pressed(KeyCode::KeyO) {
-        GeraldState::Chase
-    } else if keyboard.just_pressed(KeyCode::KeyP) {
-        GeraldState::Attack
-    } else {
-        return;
-    };
+// // Temporary state changing for demo
+// fn gerald_state_change(
+//     keyboard: Res<ButtonInput<KeyCode>>,
+//     mut geralds: Query<&mut GeraldState>,
+// ) {
+//     let next = if keyboard.just_pressed(KeyCode::KeyU) {
+//         GeraldState::Idle
+//     } else if keyboard.just_pressed(KeyCode::KeyI) {
+//         GeraldState::Patrol
+//     } else if keyboard.just_pressed(KeyCode::KeyO) {
+//         GeraldState::Chase
+//     } else if keyboard.just_pressed(KeyCode::KeyP) {
+//         GeraldState::Attack
+//     } else {
+//         return;
+//     };
 
-    // Debug keys apply to every Gerald at once
-    for mut state in &mut geralds {
-        *state = next.clone();
-    }
-}
+//     // Debug keys apply to every Gerald at once
+//     for mut state in &mut geralds {
+//         *state = next.clone();
+//     }
+// }
 
 fn gerald_decision_tree(
     mut sounds: MessageReader<SoundEvent>,
