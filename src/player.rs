@@ -147,6 +147,8 @@ fn spawn_player(mut commands: Commands, sheet: Res<PlayerSheet>, active: Res<Act
             .with_scale(Vec3::splat(SPRITE_SCALE)),
         Player {
             facing: 1.,
+            // Dying before touching a lamp respawns you at the level start
+            last_checkpoint: active.spawn,
             ..default()
         },
         AnimationTimer(Timer::from_seconds(FRAME_TIME, TimerMode::Repeating)),
@@ -395,5 +397,8 @@ fn respawn_player(player: Single<(&mut Transform, &mut Player, &mut Health)>) {
     }
     tf.translation.x = player.last_checkpoint.x;
     tf.translation.y = player.last_checkpoint.y + 20.0;
+    // Don't carry the fall speed or knockback from the death into the respawn
+    player.vel = Vec2::ZERO;
+    player.stun = 0.;
     health.current = health.max;
 }

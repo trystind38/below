@@ -20,6 +20,8 @@ const BULLET_COLOR: Color = Color::srgb(235. / 255., 211. / 255., 32. / 255.);
 // Random pitch range so repeated shots don't sound identical
 const SHOT_SPEED_MIN: f32 = 0.9;
 const SHOT_SPEED_MAX: f32 = 1.1;
+// Gun sound loudness
+const SHOT_VOLUME: f32 = 0.3;
 
 // Hand position from the body sprite's center, in sprite pixels
 const PIVOT: Vec2 = Vec2::new(3., -2.);
@@ -179,6 +181,8 @@ fn fire_gun(
     let speed = rand::thread_rng().gen_range(SHOT_SPEED_MIN..=SHOT_SPEED_MAX);
     commands.spawn((
         AudioPlayer(gun_sound.0.clone()),
-        PlaybackSettings::DESPAWN.with_speed(speed),
+        PlaybackSettings::DESPAWN
+            .with_speed(speed)
+            .with_volume(bevy::audio::Volume::Linear(SHOT_VOLUME)),
     ));
 }
