@@ -104,7 +104,7 @@ pub fn find_walkable_tiles(
         for x in 0..map.width {
             if !is_walkable(map, x, y) { continue; }
             walkable_tiles.push(IVec2::new(x as i32,y as i32));
-            visualize_nav_node(commands, &asset_server, x as i32, y as i32);
+            // visualize_nav_node(commands, &asset_server, x as i32, y as i32);
         }
     }
 
@@ -144,10 +144,10 @@ pub fn identify_neighbors(
             if walkable_tiles.contains(&possible) {
                 neighbors.push((possible, 1, TraversalType::Walk));
 
-                // Debug draw neighbor connection
-                let home = Vec2::new((current_node.x as f32 + 0.5) * TILE_SIZE, (current_node.y as f32 + 0.5) * TILE_SIZE);
-                let neighbor = Vec2::new((possible.x as f32 + 0.5) * TILE_SIZE , (possible.y as f32 + 0.5) * TILE_SIZE);
-                draw_line(commands, meshes, materials, home, neighbor, 5.0, Color::Srgba(SILVER));
+                // // Debug draw neighbor connection
+                // let home = Vec2::new((current_node.x as f32 + 0.5) * TILE_SIZE, (current_node.y as f32 + 0.5) * TILE_SIZE);
+                // let neighbor = Vec2::new((possible.x as f32 + 0.5) * TILE_SIZE , (possible.y as f32 + 0.5) * TILE_SIZE);
+                // draw_line(commands, meshes, materials, home, neighbor, 5.0, Color::Srgba(SILVER));
             }
         }
 
@@ -207,11 +207,11 @@ pub fn identify_neighbors(
                         if !neighbors.iter().any(|(node, _, traversal_type)| *node == possible && *traversal_type == TraversalType::Fall) {
                             neighbors.push((possible, cost, TraversalType::Jump));
 
-                            // Debug draw neighbor connection
-                            // add 1 to the position so there's room for parallel connections of the "Jump" traversal type
-                            let home = Vec2::new(((current_node.x as f32 + 0.5) * TILE_SIZE) - 4.0, (current_node.y as f32 + 0.5) * TILE_SIZE);
-                            let neighbor = Vec2::new(((possible.x as f32 + 0.5) * TILE_SIZE) - 4.0 , (possible.y as f32 + 0.5) * TILE_SIZE);
-                            draw_line(commands, meshes, materials, home, neighbor, 2.5, Color::Srgba(AQUA));
+                            // // Debug draw neighbor connection
+                            // // add 1 to the position so there's room for parallel connections of the "Jump" traversal type
+                            // let home = Vec2::new(((current_node.x as f32 + 0.5) * TILE_SIZE) - 4.0, (current_node.y as f32 + 0.5) * TILE_SIZE);
+                            // let neighbor = Vec2::new(((possible.x as f32 + 0.5) * TILE_SIZE) - 4.0 , (possible.y as f32 + 0.5) * TILE_SIZE);
+                            // draw_line(commands, meshes, materials, home, neighbor, 2.5, Color::Srgba(AQUA));
                         }
                     }
                 }
@@ -252,11 +252,11 @@ pub fn identify_neighbors(
                         if !neighbors.iter().any(|(node, _, traversal_type)| *node == possible && *traversal_type == TraversalType::Fall) {
                             neighbors.push((possible, cost, TraversalType::Fall));
 
-                            // Debug draw neighbor connection
-                            // add 1 to the position so there's room for parallel connections of the "Jump" traversal type
-                            let home = Vec2::new(((current_node.x as f32 + 0.5) * TILE_SIZE) + 4.0, (current_node.y as f32 + 0.5) * TILE_SIZE);
-                            let neighbor = Vec2::new(((possible.x as f32 + 0.5) * TILE_SIZE) + 4.0 , (possible.y as f32 + 0.5) * TILE_SIZE);
-                            draw_line(commands, meshes, materials, home, neighbor, 2.5, Color::Srgba(ORANGE));
+                            // // Debug draw neighbor connection
+                            // // add 1 to the position so there's room for parallel connections of the "Jump" traversal type
+                            // let home = Vec2::new(((current_node.x as f32 + 0.5) * TILE_SIZE) + 4.0, (current_node.y as f32 + 0.5) * TILE_SIZE);
+                            // let neighbor = Vec2::new(((possible.x as f32 + 0.5) * TILE_SIZE) + 4.0 , (possible.y as f32 + 0.5) * TILE_SIZE);
+                            // draw_line(commands, meshes, materials, home, neighbor, 2.5, Color::Srgba(ORANGE));
                         }
 
                         // Stop the fall check here because once one is found, as there's definitely no more.
