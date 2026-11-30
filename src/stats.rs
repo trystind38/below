@@ -49,8 +49,8 @@ pub const PLAYER_DAMAGE: f32 = 10.0;
 pub const PLAYER_SPEED: f32 = 300.0;
 pub const PLAYER_STOMP_DAMAGE: f32 = 30.0;
 
-pub const GERALD_HEALTH: f32 = 30.0;
-pub const GERALD_DAMAGE: f32 = 5.0;
+pub const GERALD_HEALTH: f32 = 20.0;
+pub const GERALD_DAMAGE: f32 = 15.0;
 pub const GERALD_SPEED: f32 = 40.0;
 pub const GERALD_SIGHT_RANGE: f32 = 200.0; // placeholder
 

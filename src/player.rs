@@ -30,7 +30,7 @@ const JUMP_FRAMES: u32 = 2;
 const FRAME_TIME: f32 = 0.1;
 const SPRITE_SCALE: f32 = 2.;
 
-pub const PLAYER_SIZE: Vec2 = Vec2::new(40., 64.);
+pub const PLAYER_SIZE: Vec2 = Vec2::new(20., 58.);
 
 const FACING_DEADZONE: f32 = 4.;
 
