@@ -283,6 +283,9 @@ pub fn generate_node_graph(
     asset_server: Res<AssetServer>,
     mut active_level: Res<ActiveLevel>,
 ) {
+    // Start by clearing the node graph resource
+    node_graph.neighbors.clear();
+
     // Create a list of all walkable tiles
     let walkable_tiles: Vec<IVec2> = find_walkable_tiles(&mut commands, &asset_server, &mut active_level);
 
