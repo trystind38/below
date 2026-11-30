@@ -20,7 +20,7 @@ const GERALD_SIZE: Vec2 = Vec2::new(32., 32.);
 const ARRIVE_DISTANCE: f32 = 4.;
 
 // Copied over from player.rs for gerald_physics()
-const GRAVITY: f32 = 512.; // Less gravity because he's smaller
+const GRAVITY: f32 = 1500.; // Less gravity because he's smaller
 const MAX_FALL_SPEED: f32 = 1200.;
 
 #[derive(Component, Default)]
@@ -177,7 +177,7 @@ fn gerald_physics(
 
     for (mut tf, mut gerald) in &mut geralds {
         // Apply gravity
-        gerald.velocity.y = (gerald.velocity.y - GRAVITY * dt).min(-MAX_FALL_SPEED);
+        gerald.velocity.y = (gerald.velocity.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
 
         // Apply velocity for current update frame
         tf.translation.y += gerald.velocity.y * dt;

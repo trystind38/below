@@ -6,7 +6,7 @@
  *  It doesn't need to know how neighbors and traversal costs are calculated, it just needs to be provided the 2 points and graph.
  */
 
-use bevy::prelude::IVec2;
+use bevy::prelude::*;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -51,10 +51,19 @@ impl Ord for Node {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TraversalType {
+    None,
+    Walk,
+    Fall,
+    Jump,
+}
+
 // The position and cost of traversal
-pub type Neighbors = Vec<(IVec2, i32)>;
+pub type Neighbors = Vec<(IVec2, i32, TraversalType)>;
 
 // The NodeGraph contains every Node, represented by their IVec2, paired with their list of neighbors
+#[derive(Resource, Default)]
 pub struct NodeGraph {
     pub neighbors: HashMap<IVec2, Neighbors>
 }
@@ -67,7 +76,7 @@ impl NodeGraph {
     }
 }
 
-fn manhattan_distance_heuristic(from: IVec2, to: IVec2) -> i32 {
+pub fn manhattan_distance_heuristic(from: IVec2, to: IVec2) -> i32 {
     (from.x - to.x).abs() + (from.y - to.y).abs()
 }
 
@@ -118,7 +127,7 @@ pub fn astar_path(start: IVec2, destination: IVec2, graph: &NodeGraph) -> Option
         // check current position's neighboring positions
         if let Some(neighbors) = graph.neighbors.get(&current) {
             // For every neighbor,
-            for &(neighbor_position, neighbor_cost) in neighbors {
+            for &(neighbor_position, neighbor_cost, _) in neighbors { // TraversalType doesn't matter
                 let new_g = g_cost + neighbor_cost;
                 let current_g = g_costs.get(&neighbor_position).copied().unwrap_or(i32::MAX);
 

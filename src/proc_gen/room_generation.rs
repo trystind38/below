@@ -77,6 +77,7 @@ impl ProcGenSeed {
 #[derive(Component)]
 pub struct RoomPreview;
 
+#[derive(Debug)]
 pub struct Room {
     pub x: f64,
     pub y: f64,
@@ -84,12 +85,13 @@ pub struct Room {
     pub height: f64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum TileType {
     Wall,
     Empty,
 }
 
+#[derive(Debug)]
 pub struct RoomMap {
     pub tiles: Vec<TileType>,
     pub rooms: Vec<Room>,

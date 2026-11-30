@@ -243,7 +243,7 @@ fn astar_solve(
             }
 
             // Create empty list for the current_cell's neighbors.
-            let mut neighbors: Vec<(IVec2, i32)> = vec![];
+            let mut neighbors: Neighbors = vec![];
 
             // If the neighbor exists, add it to neighbors with a cost of 1 because this is a grid
 
@@ -251,7 +251,7 @@ fn astar_solve(
             if x > 0 {
                 let left_neighbor: GridCell = grid[vec_index - 1];
                 if left_neighbor.walkable {
-                    neighbors.push((left_neighbor.position, 1));
+                    neighbors.push((left_neighbor.position, 1, TraversalType::None)); // Traversal type doesn't matter in this demo
                 }
             }
 
@@ -259,7 +259,7 @@ fn astar_solve(
             if x < GRID_SIZE - 1 {
                 let right_neighbor: GridCell = grid[vec_index + 1];
                 if right_neighbor.walkable {
-                    neighbors.push((right_neighbor.position, 1));
+                    neighbors.push((right_neighbor.position, 1, TraversalType::None));
                 }
             }
 
@@ -267,7 +267,7 @@ fn astar_solve(
             if y > 0 {
                 let above_neighbor: GridCell = grid[vec_index - GRID_SIZE as usize];
                 if above_neighbor.walkable {
-                    neighbors.push((above_neighbor.position, 1));
+                    neighbors.push((above_neighbor.position, 1, TraversalType::None));
                 }
             }
 
@@ -275,7 +275,7 @@ fn astar_solve(
             if !(y == GRID_SIZE - 1) {
                 let below_neighbor: GridCell = grid[vec_index + GRID_SIZE as usize]; // TODO: Handle edge case of last corner cell?
                 if below_neighbor.walkable {
-                    neighbors.push((below_neighbor.position, 1));
+                    neighbors.push((below_neighbor.position, 1, TraversalType::None));
                 }
             }
 
