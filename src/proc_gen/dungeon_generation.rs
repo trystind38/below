@@ -82,14 +82,41 @@ pub fn generate_dungeon(settings: DungeonSpecs) -> DungeonLayout {
             }
 
             while let Some((x, y, direction)) = entrances.pop() {
-                let mut lengths = [3, 4, 5, 6];
-                lengths.shuffle(&mut rng);
 
-                let room = lengths.into_iter().find_map(|length| {
-                    carve_side_room(&mut map, x, y, direction, length)
-                });
+                let room = try_side_room(&mut map, x, y, direction, &mut rng);
 
                 if let Some(room) = room {
+                    side_rooms.push(room);
+                    break;
+                }
+            }
+        }
+    }
+
+    let rooms_from_main_rooms = side_rooms.len();
+
+    if side_rooms.len() < SIDE_ROOM_TARGET {
+        let mut ledges: Vec<_> = platforms.iter().collect();
+        ledges.shuffle(&mut rng);
+
+        for ledge in ledges {
+            if side_rooms.len() == SIDE_ROOM_TARGET {
+                break;
+            }
+
+            let floor_y = ledge.y + 1;
+            let left = ledge.x;
+            let right = ledge.x + ledge.width - 1;
+
+            // Each pair is the edge tile of the ledge and the direction to carve.
+            for (edge_x, direction) in [(left, -1), (right, 1)] {
+                let entrance_x = edge_x + direction;
+
+                if !platform_entry_clear(&map, edge_x, floor_y, direction) {
+                    continue;
+                }
+
+                if let Some(room) = try_side_room(&mut map, entrance_x, floor_y, direction, &mut rng) {
                     side_rooms.push(room);
                     break;
                 }
@@ -162,6 +189,25 @@ fn find_side_room_entrances(map: &RoomMap) -> Vec<Vec<(i32, i32, i32)>> {
     entrances
 }
 
+fn try_side_room(
+    map: &mut RoomMap,
+    x: i32,
+    floor_y: i32,
+    direction: i32,
+    rng: &mut StdRng,
+) -> Option<Room> {
+    let mut lengths = [3, 4, 5, 6];
+    lengths.shuffle(rng);
+
+    for length in lengths {
+        if let Some(room) = carve_side_room(map, x, floor_y, direction, length) {
+            return Some(room);
+        }
+    }
+
+    None
+}
+
 fn carve_side_room(
     map: &mut RoomMap,
     entrance_x: i32,
@@ -227,4 +273,39 @@ fn carve_side_room(
         ROOM_WIDTH as f64,
         ROOM_HEIGHT as f64,
     ))
+}
+
+fn platform_entry_clear(
+    map: &RoomMap,
+    edge_x: i32,
+    floor_y: i32,
+    direction: i32,
+) -> bool {
+    let entrance_x = edge_x + direction;
+    let inside_x = edge_x - direction;
+
+    if entrance_x <= 0 || entrance_x >= map.width as i32 - 1 {
+        return false;
+    }
+    if floor_y + 3 >= map.height as i32 {
+        return false;
+    }
+
+    for y in floor_y..floor_y + 4 {
+        let row = y as usize * map.width;
+
+        // The two tiles over the ledge give the player room to stand.
+        if !matches!(map.tiles[row + edge_x as usize], TileType::Empty)
+            || !matches!(map.tiles[row + inside_x as usize], TileType::Empty)
+        {
+            return false;
+        }
+
+        // Only open a doorway on the end that touches a solid shaft wall.
+        if !matches!(map.tiles[row + entrance_x as usize], TileType::Wall) {
+            return false;
+        }
+    }
+
+    true
 }
