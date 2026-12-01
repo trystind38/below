@@ -44,7 +44,7 @@ pub const ENEMY_HIT_COOLDOWN: f32 = 0.5;
 // Starting values for each character, kept in one place so
 // nobody hardcodes numbers elsewhere. These are placeholders,
 // so change them freely during playtesting.
-pub const PLAYER_HEALTH: f32 = 100.0;
+pub const PLAYER_HEALTH: f32 = 80.0;
 pub const PLAYER_DAMAGE: f32 = 10.0;
 pub const PLAYER_SPEED: f32 = 300.0;
 pub const PLAYER_STOMP_DAMAGE: f32 = 30.0;
