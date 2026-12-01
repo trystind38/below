@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use rand::Rng;
+use bevy::audio::Volume;
 
 use crate::{
     GameState, LEVEL_BOTTOM, TILE_SIZE,
@@ -42,6 +43,8 @@ const MAX_ALTITUDE_SPEED: f32 = 90.;
 const MAX_PATROL_ALTITUDE: f32 = 96.;
 
 const HIVEMIND_SEPARATION_SIZE: Vec2 = Vec2::new(1., 1.);
+
+const HIVEMIND_AUDIO_RANGE: f32 = 500.0;
 
 #[derive(Component, Default)]
 pub struct Hivemind {
@@ -107,6 +110,22 @@ pub struct PollenParticle {
     pub max_lifetime: f32,
 }
 
+#[derive(Resource)]
+pub struct HivemindAudio {
+    spawn: Handle<AudioSource>,
+    patrol: Handle<AudioSource>,
+    chase: Handle<AudioSource>,
+}
+
+#[derive(Component, Default)]
+pub struct HivemindLoopAudio {
+    pub playing: Option<HivemindState>,
+    pub audio_entity: Option<Entity>,
+}
+
+#[derive(Component)]
+pub struct HivemindAudioEmitter;
+
 pub struct HivemindPlugin;
 impl Plugin for HivemindPlugin {
     fn build(&self, app: &mut App) {
@@ -118,13 +137,16 @@ impl Plugin for HivemindPlugin {
                     hivemind_collision,
                     update_hivemind_sprite,
                     update_pollen_particles,
+                    play_hivemind_spawn_audio,
+                    update_hivemind_loop_audio,
+                    update_hivemind_audio_volume,
                 )
                     .chain()
                     .run_if(in_state(GameState::Playing)),
             )
             .add_systems(
                 OnExit(GameState::Playing),
-                (despawn_with::<Hivemind>, despawn_with::<PollenParticle>),
+                (despawn_with::<Hivemind>, despawn_with::<PollenParticle>, despawn_with::<HivemindAudioEmitter>),
             );
     }
 }
@@ -146,12 +168,22 @@ fn load_hivemind(
     );
     let layout = texture_atlas_layouts.add(layout);
 
+    let audio = HivemindAudio {
+        spawn: asset_server.load("sounds/hivemind/hivemind_spawn.ogg"),
+        patrol: asset_server.load("sounds/hivemind/hivemind_patrol.ogg"),
+        chase: asset_server.load("sounds/hivemind/hivemind_chase.ogg"),
+    };
+
     loading_assets.0.push(sprite_sheet.clone().untyped());
+    loading_assets.0.push(audio.spawn.clone().untyped());
+    loading_assets.0.push(audio.patrol.clone().untyped());
+    loading_assets.0.push(audio.chase.clone().untyped());
 
     commands.insert_resource(HivemindSheet {
         sprite_sheet,
         layout,
     });
+    commands.insert_resource(audio);
 }
 
 pub fn spawn_hivemind(
@@ -204,6 +236,7 @@ pub fn spawn_hivemind_enemy(
                 direction: 1.,
             },
             HivemindState::default(),
+            HivemindLoopAudio::default(),
         ))
         .id()
 }
@@ -377,8 +410,7 @@ fn hivemind_ai(
         let mut should_bob = true;
 
         //cool particle effect when it has pollen
-        let has_pollen = (hivemind.flower_target.is_some() && hivemind.pollen_timer > 0.)
-            || hivemind.returning_to_hive;
+        let has_pollen = (hivemind.flower_target.is_some() && hivemind.pollen_timer > 0.) || hivemind.returning_to_hive;
 
         if has_pollen {
             hivemind.pollen_particle_timer += dt;
@@ -789,7 +821,7 @@ fn handle_hivemind_collisions(
                 tf.translation.x += hivemind.climb_direction * PATROL_SPEED * dt;
 
                 //checks whether we've passed the obstacle.
-                // Any brick just ahead in the column, at any height
+                //any brick just ahead in the column, at any height
                 let (x0, x1) = ahead(tf.translation.x, hivemind.climb_direction, (HIVEMIND_SIZE.x + TILE_SIZE) / 2.);
                 let obstacle_still_ahead = grid.column(x0, x1, f32::NEG_INFINITY, f32::INFINITY).any(|brick_pos| {
                     let horizontal_gap =
@@ -844,5 +876,89 @@ fn update_pollen_particles(
         let alpha = particle.lifetime / particle.max_lifetime;
 
         sprite.color = Color::srgba(0.7, 0.25, 0.95, alpha * 0.9);
+    }
+}
+
+fn play_hivemind_spawn_audio(
+    mut commands: Commands,
+    audio: Res<HivemindAudio>,
+    hiveminds: Query<Entity, Added<Hivemind>>,
+) {
+    for enemy in &hiveminds {
+        commands.spawn((
+            AudioPlayer::new(audio.spawn.clone()),
+            PlaybackSettings::DESPAWN,
+            HivemindAudioEmitter,
+            Transform::default(),
+            ChildOf(enemy),
+        ));
+    }
+}
+
+fn update_hivemind_loop_audio(
+    mut commands: Commands,
+    audio: Res<HivemindAudio>,
+    mut hiveminds: Query<(
+        Entity,
+        &HivemindState,
+        &mut HivemindLoopAudio,
+    )>,
+) {
+    for (enemy, state, mut loop_audio) in &mut hiveminds {
+        let desired_state = match *state {
+            HivemindState::Patrol => Some(HivemindState::Patrol),
+            HivemindState::Chase => Some(HivemindState::Chase),
+            HivemindState::Idle | HivemindState::Attack => None,
+        };
+
+        if desired_state == loop_audio.playing {
+            continue;
+        }
+
+        //stops the previous looping sound.
+        if let Some(entity) = loop_audio.audio_entity.take() {
+            commands.entity(entity).despawn();
+        }
+
+        loop_audio.playing = desired_state;
+
+        //chooses the sound corresponding to the new state.
+        let sound = match desired_state {
+            Some(HivemindState::Patrol) => Some(audio.patrol.clone()),
+            Some(HivemindState::Chase) => Some(audio.chase.clone()),
+            _ => None,
+        };
+
+        //starts the new looping sound, if applicable.
+        if let Some(sound) = sound {
+           let entity = commands
+                .spawn((
+                    AudioPlayer::new(sound),
+                    PlaybackSettings::LOOP,
+                    HivemindAudioEmitter,
+                    Transform::default(),
+                    ChildOf(enemy),
+                ))
+                .id();
+            loop_audio.audio_entity = Some(entity);
+        }
+    }
+}
+
+fn update_hivemind_audio_volume(
+    player: Single<&Transform, With<Player>>,
+    mut emitters: Query<
+        (&GlobalTransform, &mut AudioSink),
+        With<HivemindAudioEmitter>,
+    >,
+) {
+    let player_pos = player.translation.truncate();
+
+    for (emitter_tf, mut sink) in &mut emitters {
+        let emitter_pos = emitter_tf.translation().truncate();
+        let distance = player_pos.distance(emitter_pos);
+        let volume = (1.0 - distance / HIVEMIND_AUDIO_RANGE).clamp(0.0, 1.0);
+
+        sink.set_volume(Volume::Linear(volume));
     }
 }
