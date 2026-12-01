@@ -13,7 +13,7 @@ use crate::{
 };
 
 const FLYTRAP_DRAW_SIZE: Vec2 = Vec2::new(64., 64.);
-const FLYTRAP_SIZE: Vec2 = Vec2::new(36., 50.);
+const FLYTRAP_SIZE: Vec2 = Vec2::new(28., 40.);
 const FLYTRAP_BOTTOM_PADDING: f32 = 6.;
 const FLYTRAP_X: f32 = 640.;
 

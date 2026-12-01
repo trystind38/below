@@ -2,9 +2,10 @@ use bevy::prelude::*;
 use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use crate::{
-    GameState, LEVEL_H, LEVEL_LEN, TILE_SIZE, WIN_H, WIN_W,
-    loading::{LoadingAssets, despawn_with},
+    GameState,
+    LEVEL_H, LEVEL_LEN, TILE_SIZE, WIN_H, WIN_W,
     level_progress::{CurrentLevel, LevelId},
+    loading::{LoadingAssets, despawn_with},
 };
 
 use crate::{
@@ -15,6 +16,10 @@ use crate::{
         enemy_placement::{EnemySpawns, place_enemies, place_orbs},
         room_generation::{DungeonSpecs, LEVEL_TWO, RoomMap, RoomPreview, TileType},
     },
+    pathfinding::{
+        astar::NodeGraph,
+        node_graph::{NavNodeVisual, generate_node_graph},
+    }
 };
 
 #[derive(Component)]
@@ -71,14 +76,17 @@ pub struct ActiveLevel {
 pub struct LevelPlugin;
 impl Plugin for LevelPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_level)
-            .add_systems(OnEnter(GameState::Playing), setup_level)
+        app
+            .init_resource::<NodeGraph>()
+            .add_systems(Startup, load_level)
+            .add_systems(OnEnter(GameState::Playing), (setup_level, generate_node_graph).chain())
             .add_systems(
                 OnExit(GameState::Playing),
                 (
                     despawn_with::<Brick>,
                     despawn_with::<BuriedTile>,
                     despawn_with::<Background>,
+                    despawn_with::<NavNodeVisual>,
                 ),
             );
     }
@@ -286,7 +294,7 @@ pub fn setup_level(
 }
 
 // True if any of the 8 tiles around (x, y) is open. 
-fn touches_open_space(map: &RoomMap, x: usize, y: usize) -> bool {
+pub fn touches_open_space(map: &RoomMap, x: usize, y: usize) -> bool {
     (-1..=1).any(|dy: i32| {
         (-1..=1).any(|dx: i32| {
             let (nx, ny) = (x as i32 + dx, y as i32 + dy);

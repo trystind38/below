@@ -34,6 +34,15 @@ pub struct HiveFlower {
     pub reserved_by: Option<Entity>,
 }
 
+#[derive(Resource)]
+pub struct HiveSpawnTimer(pub Timer);
+
+impl Default for HiveSpawnTimer {
+    fn default() -> Self {
+        Self(Timer::from_seconds(0.33, TimerMode::Once))
+    }
+}
+
 #[derive(Resource, Default)]
 pub struct HiveSpawnQueue(pub Vec<Entity>);
 
@@ -61,7 +70,8 @@ impl Plugin for HivemindControllerPlugin {
                 OnExit(GameState::Playing),
                 (despawn_with::<Hive>, despawn_with::<HiveFlower>),
             )
-            .init_resource::<HiveSpawnQueue>();
+            .init_resource::<HiveSpawnQueue>()
+            .init_resource::<HiveSpawnTimer>();
     }
 }
 
@@ -260,16 +270,26 @@ fn update_flower_cooldowns(time: Res<Time>, mut flowers: Query<&mut HiveFlower>)
 
 fn spawn_hive_replacements(
     mut commands: Commands,
+    time: Res<Time>,
     mut spawn_queue: ResMut<HiveSpawnQueue>,
+    mut spawn_timer: ResMut<HiveSpawnTimer>,
     hives: Query<(&Transform, &Health), With<Hive>>,
     sheet: Res<HivemindSheet>,
 ) {
-    for hive_entity in spawn_queue.0.drain(..) {
-        if let Ok((hive_tf, health)) = hives.get(hive_entity) {
-            if health.current <= 0. {
-                continue;
-            }
+    if spawn_queue.0.is_empty() {
+        return;
+    }
 
+    spawn_timer.0.tick(time.delta());
+
+    if !spawn_timer.0.is_finished() {
+        return;
+    }
+
+    let hive_entity = spawn_queue.0.remove(0);
+
+    if let Ok((hive_tf, health)) = hives.get(hive_entity) {
+        if health.current > 0. {
             let hive_position = hive_tf.translation.truncate();
             let spawn_position = hive_position + Vec2::new(0., HIVE_SIZE.y);
 
@@ -284,4 +304,6 @@ fn spawn_hive_replacements(
             commands.entity(new_bug).insert(HivemindState::Chase);
         }
     }
+
+    spawn_timer.0.reset();
 }

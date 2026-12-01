@@ -46,16 +46,16 @@ pub struct DungeonSpecs {
 
 pub const LEVEL_ONE: DungeonSpecs = DungeonSpecs {
     seed: 1,
-    map_width: 192,
-    map_height: 144,
+    map_width: 240,
+    map_height: 180,
     room_count: 12,
 };
 
 pub const LEVEL_TWO: DungeonSpecs = DungeonSpecs {
     seed: 2,
-    map_width: 240,
-    map_height: 172,
-    room_count: 18,
+    map_width: 280,
+    map_height: 210,
+    room_count: 16,
 };
 
 #[derive(Resource)]
@@ -77,6 +77,7 @@ impl ProcGenSeed {
 #[derive(Component)]
 pub struct RoomPreview;
 
+#[derive(Debug)]
 pub struct Room {
     pub x: f64,
     pub y: f64,
@@ -84,12 +85,13 @@ pub struct Room {
     pub height: f64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum TileType {
     Wall,
     Empty,
 }
 
+#[derive(Debug)]
 pub struct RoomMap {
     pub tiles: Vec<TileType>,
     pub rooms: Vec<Room>,
@@ -135,10 +137,10 @@ fn load_room(
 
 pub fn map_rooms(settings: DungeonSpecs) -> RoomMap {
     const MAX_ATTEMPTS: usize = 1_000;
-    const MIN_WIDTH: usize = 22;
-    const MAX_WIDTH: usize = 30;
-    const MIN_HEIGHT: usize = 12;
-    const MAX_HEIGHT: usize = 18;
+    const MIN_WIDTH: usize = 28;
+    const MAX_WIDTH: usize = 36;
+    const MIN_HEIGHT: usize = 21;
+    const MAX_HEIGHT: usize = 26;
     const GAP: f64 = 1.0;
 
     let mut map = RoomMap {
