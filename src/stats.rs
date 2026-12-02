@@ -39,7 +39,7 @@ pub struct HitCooldown(pub f32); // seconds of invincibility left
 pub struct Stompable; // differentiates stompable enemies (Gerald) from the others
 
 pub const HIT_COOLDOWN: f32 = 1.0; //1 second of invincibility after getting hit
-pub const ENEMY_HIT_COOLDOWN: f32 = 0.5;
+pub const ENEMY_HIT_COOLDOWN: f32 = 0.25;
 
 // Starting values for each character, kept in one place so
 // nobody hardcodes numbers elsewhere. These are placeholders,
@@ -74,7 +74,7 @@ impl EnemyStats {
 pub const HIVEMIND: EnemyStats = EnemyStats {
     health: 10.0,
     damage: 5.0,
-    speed: 60.0,
+    speed: 75.0,
 };
 //constructor for gerald stats
 pub const GERALD: EnemyStats = EnemyStats {
@@ -84,14 +84,14 @@ pub const GERALD: EnemyStats = EnemyStats {
 };
 
 pub const AMOOG: EnemyStats = EnemyStats {
-    health: 60.0,
-    damage: 5.0,
-    speed: 50.0,
+    health: 80.0,
+    damage: 15.0,
+    speed: 128.0,
 };
 
 pub const STRAIGHT_FLYTRAP: EnemyStats = EnemyStats {
     health: f32::INFINITY,
-    damage: 20.0,
+    damage: 30.0,
     speed: 0.0,
 };
 //straight flytrap is invulnerable but it has a hitbox

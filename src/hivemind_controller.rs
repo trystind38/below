@@ -39,7 +39,7 @@ pub struct HiveSpawnTimer(pub Timer);
 
 impl Default for HiveSpawnTimer {
     fn default() -> Self {
-        Self(Timer::from_seconds(0.33, TimerMode::Once))
+        Self(Timer::from_seconds(0.66, TimerMode::Once))
     }
 }
 
