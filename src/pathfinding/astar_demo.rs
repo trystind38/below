@@ -17,7 +17,7 @@ pub struct AStarDemoUI;
 use crate:: {
     GameState,
     loading::{ LoadingAssets, despawn_with },
-    pathfinding::astar::{Node, TraversalType, Neighbor, NodeGraph, astar_path},
+    pathfinding::astar::{TraversalType, Neighbor, NodeGraph, astar_path},
 };
 
 #[derive(Resource)]

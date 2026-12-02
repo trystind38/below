@@ -20,7 +20,7 @@ pub struct Node {
 impl Ord for Node {
     fn cmp(&self, other: &Self) -> Ordering {
         other.f_score.cmp(&self.f_score)
-        .then_with(|| other.position.x.cmp(&self.position.x))
+        .then_with(|| other.g_cost.cmp(&self.g_cost))
         .then_with(|| other.position.y.cmp(&self.position.y))
     }
 }
@@ -51,11 +51,15 @@ pub struct NodeGraph {
     pub neighbors: HashMap<IVec2, Vec<Neighbor>>
 }
 
-pub fn manhattan_distance_heuristic(from: IVec2, to: IVec2) -> i32 {
-    (from.x - to.x).abs() + (from.y - to.y).abs()
+pub type Path = Vec<IVec2>;
+
+pub fn euclidean_distance(from: IVec2, to: IVec2) -> i32 {
+    ((from.x - to.x).pow(2) + (from.y - to.y).pow(2)).isqrt()
 }
 
-pub type Path = Vec<IVec2>;
+pub fn manhattan_distance(from: IVec2, to: IVec2) -> i32 {
+    (from.x - to.x).abs() + (from.y - to.y).abs()
+}
 
 pub fn astar_path(
     start: IVec2,
@@ -73,7 +77,7 @@ pub fn astar_path(
     open.push(Node {
         position: start,
         g_cost: 0,
-        f_score: manhattan_distance_heuristic(start, destination),
+        f_score: manhattan_distance(start, destination),
     });
 
     // While there are "nodes" in that open BinaryHeap,
@@ -115,7 +119,7 @@ pub fn astar_path(
                     open.push(Node {
                         position: current_neighbor.position,
                         g_cost: new_g_cost,
-                        f_score: new_g_cost + manhattan_distance_heuristic(current_neighbor.position, destination),
+                        f_score: new_g_cost + manhattan_distance(current_neighbor.position, destination),
                     });
                 }
             }

@@ -229,7 +229,7 @@ pub fn identify_neighbors(
                         && matches!(map.tiles[landing_space + map.width], TileType::Empty) // Edge case to check for the block above the landing_space
                         && walkable_tiles.contains(&possible) {
                         // This means that there's a walkable tile, meaning a jump can be done to this node!
-                        let cost = manhattan_distance_heuristic(current_node, possible);
+                        let cost = manhattan_distance(current_node, possible);
 
                         // Only if the node with the jump TraversalType isn't already there
                         if !neighbors.iter().any(|neighbor| neighbor.position == possible && neighbor.traversal_type == TraversalType::Jump) {
@@ -278,7 +278,7 @@ pub fn identify_neighbors(
                     if walkable_tiles.contains(&possible) {
                         // Fall cost can't be just 1 anymore..
                         // Should it be based on fall distance?
-                        let cost = manhattan_distance_heuristic(current_node, possible);
+                        let cost = manhattan_distance(current_node, possible);
 
                         // Only if the node with the fall TraversalType isn't already there
                         if !neighbors.iter().any(|neighbor| neighbor.position == possible && neighbor.traversal_type == TraversalType::Fall) {
