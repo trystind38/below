@@ -13,7 +13,11 @@ use crate::{
 };
 
 const FIRE_COOLDOWN: f32 = 0.2;
+const SMALL_COOLDOWN: f32 = 0.15;
+const BIG_COOLDOWN: f32 = 0.25;
 const BULLET_SPEED: f32 = 900.;
+const SMALL_SPEED: f32 = 600.;
+const BIG_SPEED: f32 = 1200.;
 const BULLET_LIFETIME: f32 = 1.5;
 const BULLET_SIZE: Vec2 = Vec2::new(10., 4.);
 const BULLET_COLOR: Color = Color::srgb(235. / 255., 211. / 255., 32. / 255.);
@@ -150,17 +154,25 @@ fn fire_gun(
     mut commands: Commands,
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
-    damage: Single<&Damage, With<Player>>,
+    player: Single<(&Player, &Damage)>,
     gun: Single<&mut Gun>,
     gun_sound: Res<GunSound>,
     mut sounds: MessageWriter<SoundEvent>,
 ) {
+    let (player, damage) = player.into_inner();
     let mut gun = gun.into_inner();
     gun.cooldown = (gun.cooldown - time.delta_secs()).max(0.);
     if !mouse.pressed(MouseButton::Left) || gun.cooldown > 0. {
         return;
     }
-    gun.cooldown = FIRE_COOLDOWN;
+    let (cooldown, damage_mult) = match player.shot_type as f32 {
+        1.0 => (FIRE_COOLDOWN, 1.),
+        2.0 => (BIG_COOLDOWN, 1.2),
+        3.0 => (SMALL_COOLDOWN, 0.8),
+        _ => (FIRE_COOLDOWN, 1.),
+    };
+
+    gun.cooldown = cooldown;
 
     commands.spawn((
         Sprite {
@@ -172,7 +184,7 @@ fn fire_gun(
             .with_rotation(Quat::from_rotation_z(gun.angle)),
         Bullet {
             vel: Vec2::from_angle(gun.angle) * BULLET_SPEED,
-            damage: damage.0,
+            damage: damage.0 * damage_mult,
             life: BULLET_LIFETIME,
         },
     ));
