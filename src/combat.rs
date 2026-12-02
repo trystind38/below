@@ -14,6 +14,7 @@ use crate::{
         Damage, ENEMY_HIT_COOLDOWN, Enemy, HIT_COOLDOWN, Health, HitCooldown, Hitbox, Invulnerable,
         PLAYER_STOMP_DAMAGE, Stompable,
     },
+    gerald::GeraldHurtSound,
 };
 
 const BULLET_HIT_SIZE: Vec2 = Vec2::splat(6.);
@@ -259,13 +260,31 @@ fn show_enemy_hit_feedback(mut enemies: Query<(&HitCooldown, &mut Sprite), With<
     }
 }
 
-// Waits for the flash so the killing hit is still visible
 fn despawn_dead_enemies(
     mut commands: Commands,
     mut spawn_queue: ResMut<HiveSpawnQueue>,
-    enemies: Query<(Entity, &Health, Option<&HitCooldown>, Option<&HiveMember>), With<Enemy>>,
+    mut enemies: Query<
+        (
+            Entity,
+            &Health,
+            Option<&HitCooldown>,
+            Option<&HiveMember>,
+            Option<&mut GeraldHurtSound>,
+        ),
+        With<Enemy>,
+    >,
 ) {
-    for (entity, health, cooldown, hive_member) in &enemies {
+    for (entity, health, cooldown, hive_member, hurt_sound) in &mut enemies {
+        if let Some(mut sound) = hurt_sound {
+            if health.current < sound.last_health {
+                commands.spawn((
+                    AudioPlayer(sound.clip.clone()),
+                    PlaybackSettings::DESPAWN,
+                ));
+            }
+            sound.last_health = health.current;
+        }
+
         if health.current <= 0. && !cooldown.is_some_and(is_flashing) {
             if let Some(hive_member) = hive_member {
                 spawn_queue.0.push(hive_member.hive);
