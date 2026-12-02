@@ -345,6 +345,7 @@ impl ActiveLevel {
             mut map,
             vert_hallways,
             horz_hallways,
+            side_rooms,
             ..
         } = generate_dungeon(settings);
 
@@ -387,33 +388,20 @@ impl ActiveLevel {
             enemies.flytraps.len(),
             enemies.geralds.len()
         );
-        let lamps: Vec<Vec2> = map.rooms.iter().filter_map(|room| {
-            let left = room.x as usize;
-            let right = left + room.width as usize;
-            let center = (left + right) / 2;
-            let bottom = room.y as usize;
-            let top = bottom + room.height as usize;
-
-            (left..right)
-                .filter_map(|x| {
-                    let is_wall = |y: usize| {
-                        matches!(map.tiles[y * map.width + x], TileType::Wall)
-                    };
-
-                    let y = (bottom..top).find(|&y| !is_wall(y))?;
-                    if y == 0 || !is_wall(y - 1) || y + 3 > top || (y..y + 3).any(is_wall) {
-                        return None;
-                    }
-
-                    Some((x, y))
-                })
-                .min_by_key(|&(x, _)| x.abs_diff(center))
-                .map(|(x, y)| Vec2::new(
-                    (x as f32 + 0.5) * TILE_SIZE,
-                    (y as f32 + 0.5) * TILE_SIZE,
-                ))
-        }).collect();
-        let orbs = place_orbs(&map, Some(start_room), settings.seed)
+        let lamps: Vec<Vec2> = map
+            .rooms
+            .iter()
+            .map(|room| {
+                let x = (room.x + room.width / 2.) as usize;
+                let mut y = room.y as usize;
+                // Terrain hills can raise the floor, so climb until the tile is open
+                while matches!(map.tiles[y * map.width + x], TileType::Wall) {
+                    y += 1;
+                }
+                Vec2::new((x as f32 + 0.5) * TILE_SIZE, (y as f32 + 0.5) * TILE_SIZE)
+            })
+            .collect();
+        let orbs = place_orbs(&map, &side_rooms, Some(start_room), settings.seed)
             .into_iter()
             .map(|t| Vec2::new((t.x as f32 + 0.5) * TILE_SIZE, (t.y as f32 + 1.) * TILE_SIZE))
             .collect();
