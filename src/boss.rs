@@ -13,12 +13,12 @@ use crate::{
 };
 
 const SPRITE_SCALE: f32 = 2.;
-const FRAME_SIZE: u32 = 32;
-const FRAME_COUNT: u32 = 15;
-const BOSS_SIZE: Vec2 = Vec2::new(40., 56.);
+const FRAME_SIZE: UVec2 = UVec2::new(88, 64);
+const FRAME_COUNT: u32 = 12;
+const BOSS_SIZE: Vec2 = Vec2::new(120., 72.);
+const SWIM_SIZE: Vec2 = Vec2::new(160., 100.);
 const BOSS_SPEED: Vec2 = Vec2::new(250., 200.);
 
-const OVERHEAD_RANGE: f32 = TILE_SIZE;
 const MEMORY_TIME: f32 = 4.;
 const VELOCITY_WINDOW: f32 = 1.;
 const MIN_SOUND_GAP: f32 = 0.15;
@@ -32,14 +32,14 @@ const FIREBALL_SPEED: f32 = 400.;
 const MIN_FLIGHT_TIME: f32 = 0.35;
 const MAX_FLIGHT_TIME: f32 = 1.2;
 const FIREBALL_DRAW_SIZE: Vec2 = Vec2::new(24., 24.);
-const SIDE_EYE: Vec2 = Vec2::new(6., 2.);
-const FRONT_EYE: Vec2 = Vec2::new(0., 2.);
+const LURE: Vec2 = Vec2::new(71., 27.);
+const LURE_FLARE: f32 = 0.6;
 
-const WALK_FRAME: usize = 0;
-const SIDE_SHOOT_FRAME: usize = 7;
-const FRONT_SHOOT_FRAME: usize = 11;
+const SWIM_FRAME: usize = 0;
+const SWIM_FRAMES: usize = 8;
+const SWIM_FRAME_TIME: f32 = 0.11;
+const SHOOT_FRAME: usize = 8;
 const SHOOT_FRAME_ENDS: [f32; 4] = [0.15, WINDUP_TIME, 0.4, SHOT_TIME];
-const WALK_FRAME_DISTANCE: f32 = 9.;
 
 #[derive(Clone, Copy)]
 pub struct Heard {
@@ -50,7 +50,6 @@ pub struct Heard {
 #[derive(Clone, Copy)]
 pub struct Shot {
     pub elapsed: f32,
-    pub overhead: bool,
     fired: bool,
 }
 
@@ -66,7 +65,7 @@ pub struct Boss {
 
 #[derive(Component, Default)]
 struct BossAnimation {
-    walking: bool,
+    swimming: bool,
     timer: f32,
     frame: usize,
 }
@@ -100,13 +99,13 @@ fn load_boss(
     mut loading_assets: ResMut<LoadingAssets>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    let image: Handle<Image> = asset_server.load("enemy/amoog_sheet.png");
+    let image: Handle<Image> = asset_server.load("enemy/angler_sheet.png");
     let fireball: Handle<Image> = asset_server.load("enemy/fireball.png");
     loading_assets.0.push(image.clone().untyped());
     loading_assets.0.push(fireball.clone().untyped());
 
     let layout = layouts.add(TextureAtlasLayout::from_grid(
-        UVec2::splat(FRAME_SIZE),
+        FRAME_SIZE,
         FRAME_COUNT,
         1,
         None,
@@ -130,17 +129,6 @@ pub fn spawn_boss(commands: &mut Commands, sheet: &BossSheet) {
         TILE_SIZE + BOSS_SIZE.y / 2. + 1.* TILE_SIZE,
     );
     spawn_boss_at(commands, sheet, pos);
-    let pos2 = Vec2::new(
-        (ARENA_LEFT + 16) as f32 * TILE_SIZE,
-        TILE_SIZE + BOSS_SIZE.y / 2. + 2. * TILE_SIZE,
-    );
-    spawn_boss_at(commands, sheet, pos2);
-    let pos3 = Vec2::new(
-        (ARENA_LEFT + 17) as f32 * TILE_SIZE,
-        TILE_SIZE + BOSS_SIZE.y / 2. + 3. * TILE_SIZE,
-    );
-    spawn_boss_at(commands, sheet, pos3);
-
 }
 
 fn spawn_boss_at(commands: &mut Commands, sheet: &BossSheet, pos: Vec2) {
@@ -149,7 +137,7 @@ fn spawn_boss_at(commands: &mut Commands, sheet: &BossSheet, pos: Vec2) {
             sheet.image.clone(),
             TextureAtlas {
                 layout: sheet.layout.clone(),
-                index: WALK_FRAME,
+                index: SWIM_FRAME,
             },
         ),
         Transform::from_translation(pos.extend(2.)).with_scale(Vec3::splat(SPRITE_SCALE)),
@@ -204,10 +192,6 @@ fn body_position(sound: &SoundEvent) -> Vec2 {
     }
 }
 
-fn overhead(pos: Vec2, target: Vec2) -> bool {
-    target.y - pos.y > BOSS_SIZE.y / 2. && (target.x - pos.x).abs() <= OVERHEAD_RANGE
-}
-
 // Bounces around the arena like a screensaver
 fn boss_movement(
     time: Res<Time>,
@@ -215,7 +199,7 @@ fn boss_movement(
     mut bosses: Query<(&mut Transform, &mut Boss)>,
 ) {
     let dt = time.delta_secs();
-    let half = BOSS_SIZE / 2.;
+    let half = SWIM_SIZE / 2.;
     let min = Vec2::new(ARENA_LEFT as f32 * TILE_SIZE, TILE_SIZE) + half;
     let max = active.bounds_max - Vec2::splat(TILE_SIZE) - half;
 
@@ -274,19 +258,13 @@ fn boss_shoot(
 
     for (tf, mut boss) in &mut bosses {
         boss.fire_cooldown = (boss.fire_cooldown - dt).max(0.);
-        let pos = tf.translation.truncate();
 
         if let Some(mut shot) = boss.shot {
             shot.elapsed += dt;
             if !shot.fired && shot.elapsed >= WINDUP_TIME {
                 shot.fired = true;
-                let eye = if shot.overhead {
-                    FRONT_EYE
-                } else {
-                    SIDE_EYE * Vec2::new(boss.facing, 1.)
-                };
                 if let Some(heard) = boss.heard {
-                    let from = pos + eye;
+                    let from = lure_position(tf, &boss);
                     commands.spawn((
                         Sprite {
                             image: sheet.fireball.clone(),
@@ -301,22 +279,39 @@ fn boss_shoot(
                 }
             }
             boss.shot = (shot.elapsed < SHOT_TIME).then_some(shot);
+            if boss.shot.is_none() {
+                boss.fire_cooldown = FIRE_COOLDOWN;
+            }
             continue;
         }
 
         // Shoots whenever it has a recent fix on the player
-        let Some(heard) = boss.heard.filter(|heard| now - heard.at <= MEMORY_TIME) else {
+        if boss.heard.filter(|heard| now - heard.at <= MEMORY_TIME).is_none() {
             continue;
-        };
+        }
         if boss.fire_cooldown <= 0. {
             boss.shot = Some(Shot {
                 elapsed: -rand::thread_rng().gen_range(0.0..=MAX_WINDUP_DELAY),
-                overhead: overhead(pos, heard.pos),
                 fired: false,
             });
-            boss.fire_cooldown = FIRE_COOLDOWN;
         }
     }
+}
+
+pub fn lure_position(tf: &Transform, boss: &Boss) -> Vec2 {
+    tf.translation.truncate() + LURE * Vec2::new(boss.facing, 1.)
+}
+
+pub fn lure_flare(boss: &Boss) -> f32 {
+    let Some(shot) = boss.shot else {
+        return 1.;
+    };
+    let charge = if shot.elapsed < WINDUP_TIME {
+        shot.elapsed / WINDUP_TIME
+    } else {
+        1. - (shot.elapsed - WINDUP_TIME) / (SHOT_TIME - WINDUP_TIME)
+    };
+    1. + LURE_FLARE * charge.clamp(0., 1.)
 }
 
 fn aim(heard: Heard, heard_speed: f32, from: Vec2, now: f32, dt: f32) -> Vec2 {
@@ -345,9 +340,9 @@ fn animate_boss(
     let dt = time.delta_secs();
 
     for (boss, mut anim, mut sprite) in &mut bosses {
-        let walking = boss.shot.is_none();
-        if walking != anim.walking {
-            anim.walking = walking;
+        let swimming = boss.shot.is_none();
+        if swimming != anim.swimming {
+            anim.swimming = swimming;
             anim.timer = 0.;
             anim.frame = 0;
         }
@@ -357,22 +352,17 @@ fn animate_boss(
                 .iter()
                 .position(|end| shot.elapsed < *end)
                 .unwrap_or(SHOOT_FRAME_ENDS.len() - 1);
-            if shot.overhead {
-                FRONT_SHOOT_FRAME + frame
-            } else {
-                SIDE_SHOOT_FRAME + frame
-            }
+            SHOOT_FRAME + frame
         } else {
-            anim.timer += boss.velocity.x.abs() * dt;
-            while anim.timer >= WALK_FRAME_DISTANCE {
-                anim.timer -= WALK_FRAME_DISTANCE;
-                anim.frame = (anim.frame + 1) % 4;
+            anim.timer += dt;
+            while anim.timer >= SWIM_FRAME_TIME {
+                anim.timer -= SWIM_FRAME_TIME;
+                anim.frame = (anim.frame + 1) % SWIM_FRAMES;
             }
-            WALK_FRAME + anim.frame
+            SWIM_FRAME + anim.frame
         };
 
-        let overhead = boss.shot.is_some_and(|shot| shot.overhead);
-        sprite.flip_x = boss.facing < 0. && !overhead;
+        sprite.flip_x = boss.facing < 0.;
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = index;
         }
