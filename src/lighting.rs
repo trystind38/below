@@ -9,6 +9,7 @@ use bevy::{
 
 use crate::{
     GameState, TILE_SIZE,
+    boss::{Boss, lure_flare, lure_position},
     burst_meter::POWER_RGB,
     combat::Bullet,
     loading::{LoadingAssets, despawn_with},
@@ -42,6 +43,9 @@ const ORB_LIGHT: f32 = 0.8;
 const ORB_LIGHT_RADIUS: f32 = 64.;
 const ORB_FLICKER: f32 = 0.05;
 const ORB_RGB: Vec3 = Vec3::new(1., 0.95, 0.8);
+const BOSS_LIGHT: f32 = 0.9;
+const BOSS_LIGHT_RADIUS: f32 = TILE_SIZE * 5.;
+const BOSS_FLICKER: f32 = 0.04;
 
 const BURN_DAMAGE: f32 = 1.;
 const BURN_INTERVAL: f32 = 0.5;
@@ -256,6 +260,7 @@ fn update_lights(
     bullets: Query<(&Transform, &Sprite), With<Bullet>>,
     orbs: Query<(Entity, &Transform), With<Orb>>,
     lamps: Query<&Transform, With<crate::lamp::Lamp>>,
+    bosses: Query<(Entity, &Transform, &Boss, &Health)>,
 ) {
     let (cam_tf, projection) = camera.into_inner();
     let Projection::Orthographic(ortho) = projection else {
@@ -290,6 +295,14 @@ fn update_lights(
     let power = linear(Color::srgb(POWER_RGB[0], POWER_RGB[1], POWER_RGB[2]));
     let center = player.translation.truncate();
     add(center, center, power, 1., light.radius * flicker(now, 0., PLAYER_FLICKER));
+
+    let lure = linear(Color::srgb(1.0, 0.7, 0.3));
+    for (entity, tf, boss, health) in &bosses {
+        let pos = lure_position(tf, boss);
+        let fraction = (health.current / health.max).clamp(0., 1.);
+        let f = flicker(now, (entity.to_bits() % 997) as f32, BOSS_FLICKER) * lure_flare(boss);
+        add(pos, pos, lure, BOSS_LIGHT * f, BOSS_LIGHT_RADIUS * fraction.sqrt() * f);
+    }
 
     for tf in &beams {
         let half = Vec2::X * ROAD_LENGTH / 2.;
