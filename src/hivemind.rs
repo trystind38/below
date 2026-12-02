@@ -321,6 +321,12 @@ fn hivemind_ai(
 
     for (entity, mut tf, mut hivemind, mut patrol, mut state, hive_member) in &mut hivemind {
         let position = tf.translation.truncate();
+
+        // DO NOTHING IF FAR AWAY FROM THE PLAYER
+        if player_pos.distance(position) > 1000.0 {
+            continue;
+        }
+
         //stops patrol climbing if the bug is already too high.
         if *state == HivemindState::Patrol {
             let desired_altitude = if hivemind.is_harvester {
