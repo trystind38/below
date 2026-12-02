@@ -60,6 +60,15 @@ impl Plugin for CombatPlugin {
     }
 }
 
+#[derive(Component)]
+pub struct EnemyHurtSound(pub Handle<AudioSource>);
+
+fn play_hurt_sound(commands: &mut Commands, sound: Option<&EnemyHurtSound>) {
+    if let Some(sound) = sound {
+        commands.spawn((AudioPlayer(sound.0.clone()), PlaybackSettings::DESPAWN));
+    }
+}
+
 pub fn overlaps(a_pos: Vec2, a_size: Vec2, b_pos: Vec2, b_size: Vec2) -> bool {
     let d = (a_pos - b_pos).abs();
     let reach = (a_size + b_size) / 2.;
@@ -108,13 +117,15 @@ fn bullet_hits(
             &mut Health,
             &mut HitCooldown,
             Has<Invulnerable>,
+            Option<&EnemyHurtSound>,
         ),
         (With<Enemy>, Without<Bullet>),
     >,
 ) {
     for (bullet_entity, bullet_tf, bullet) in &bullets {
         let pos = bullet_tf.translation.truncate();
-        for (enemy_tf, hitbox, mut health, mut cooldown, invulnerable) in &mut enemies {
+        for (enemy_tf, hitbox, mut health, mut cooldown, invulnerable, hurt_sound) in &mut enemies {
+            let hurt_sound = hurt_sound;
             // Bullets pass through during i-frames
             if cooldown.0 > 0.
                 || !overlaps(
@@ -129,9 +140,10 @@ fn bullet_hits(
 
             // Invulnerable enemies block bullets but take no damage
             commands.entity(bullet_entity).despawn();
-            if !invulnerable {
+            if !invulnerable && health.current > 0. {
                 health.current = (health.current - bullet.damage).max(0.);
                 cooldown.0 = ENEMY_HIT_COOLDOWN;
+                play_hurt_sound(&mut commands, hurt_sound);
             }
             break;
         }
@@ -139,6 +151,7 @@ fn bullet_hits(
 }
 
 fn player_enemy_contact(
+    mut commands: Commands,
     time: Res<Time>,
     player: Single<
         (
@@ -162,6 +175,7 @@ fn player_enemy_contact(
             Has<Invulnerable>,
             Has<Stompable>,
             Has<Scared>,
+            Option<&EnemyHurtSound>,
         ),
         (With<Enemy>, Without<Player>),
     >,
@@ -189,6 +203,7 @@ fn player_enemy_contact(
         invulnerable,
         stompable,
         scared,
+        hurt_sound,
     ) in &mut enemies
     {
         let enemy_pos = enemy_tf.translation.truncate();
@@ -207,6 +222,7 @@ fn player_enemy_contact(
             if !invulnerable {
                 enemy_health.current = (enemy_health.current - PLAYER_STOMP_DAMAGE).max(0.);
                 enemy_cooldown.0 = ENEMY_HIT_COOLDOWN;
+                play_hurt_sound(&mut commands, hurt_sound);
                 if enemy_health.current <= 0. {
                     // Squash flat against the floor
                     enemy_tf.scale.y *= 0.5;
@@ -259,7 +275,6 @@ fn show_enemy_hit_feedback(mut enemies: Query<(&HitCooldown, &mut Sprite), With<
     }
 }
 
-// Waits for the flash so the killing hit is still visible
 fn despawn_dead_enemies(
     mut commands: Commands,
     mut spawn_queue: ResMut<HiveSpawnQueue>,

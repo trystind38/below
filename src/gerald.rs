@@ -35,6 +35,7 @@ pub struct Gerald {
 struct GeraldSheet {
     sprite_sheet: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
+    damage_sound: Handle<AudioSource>,
 }
 
 #[derive(Component, Default, Clone, PartialEq, Eq)]
@@ -106,9 +107,14 @@ fn load_gerald(
 
     loading_assets.0.push(sprite_sheet.clone().untyped());
 
+    let damage_sound: Handle<AudioSource> =
+    asset_server.load("sounds/gerald/Gerald-damage.ogg");
+    loading_assets.0.push(damage_sound.clone().untyped());
+
     commands.insert_resource(GeraldSheet {
         sprite_sheet,
         layout,
+        damage_sound,
     });
 }
 
@@ -140,6 +146,7 @@ fn spawn_gerald_at(commands: &mut Commands, sheet: &GeraldSheet, pos: Vec2) {
                 index: 1,
             },
         ),
+        crate::combat::EnemyHurtSound(sheet.damage_sound.clone()),
         Transform::from_translation(pos.extend(2.)).with_scale(Vec3::splat(SPRITE_SCALE)),
         Gerald::default(),
         GERALD.bundle(),
