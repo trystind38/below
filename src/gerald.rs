@@ -38,12 +38,6 @@ struct GeraldSheet {
     damage_sound: Handle<AudioSource>,
 }
 
-#[derive(Component)]
-pub struct GeraldHurtSound {
-    pub clip: Handle<AudioSource>,
-    pub last_health: f32,
-}
-
 #[derive(Component, Default, Clone, PartialEq, Eq)]
 pub enum GeraldState {
     #[default]
@@ -152,10 +146,7 @@ fn spawn_gerald_at(commands: &mut Commands, sheet: &GeraldSheet, pos: Vec2) {
                 index: 1,
             },
         ),
-        GeraldHurtSound {
-            clip: sheet.damage_sound.clone(),
-            last_health: GERALD.health,
-        },
+        crate::combat::EnemyHurtSound(sheet.damage_sound.clone()),
         Transform::from_translation(pos.extend(2.)).with_scale(Vec3::splat(SPRITE_SCALE)),
         Gerald::default(),
         GERALD.bundle(),
