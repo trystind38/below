@@ -9,17 +9,16 @@ use crate::{
     stats::{Health, Hitbox},
 };
 
-const SPRITE_SCALE: f32 = 2.;
-const LAMP_SIZE: Vec2 = Vec2::new(32., 32.);
+const LAMP_HITBOX_SIZE: Vec2 = Vec2::new(TILE_SIZE, TILE_SIZE);
+const LAMP_ART_SIZE: Vec2 = Vec2::new(TILE_SIZE, TILE_SIZE * 3.);
 
 #[derive(Component)]
-pub struct Lamp;
+pub struct Lamp{
+    available: bool,
+}
 
 #[derive(Resource)]
-struct LampSheet {
-    sprite_sheet: Handle<Image>,
-    layout: Handle<TextureAtlasLayout>,
-}
+struct LampImage(Handle<Image>);
 
 pub struct LampPlugin;
 impl Plugin for LampPlugin {
@@ -35,49 +34,58 @@ fn load_lamp(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mut loading_assets: ResMut<LoadingAssets>,
-    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    let sprite_sheet: Handle<Image> = asset_server.load("tiles/rocky_stone_boss_16x16.png"); 
-    let layout = layouts.add(TextureAtlasLayout::from_grid(UVec2::new(16, 16), 1, 1, None, None));
-    loading_assets.0.push(sprite_sheet.clone().untyped());
-    commands.insert_resource(LampSheet { sprite_sheet, layout });
+    let image: Handle<Image> = asset_server.load("UI/Lamppost.png");
+    loading_assets.0.push(image.clone().untyped());
+    commands.insert_resource(LampImage(image));
 }
 
-fn spawn_lamp_at(
-    commands: &mut Commands, 
-    sheet: &LampSheet, 
-    pos: Vec2) 
-{
-    commands.spawn((
-        Sprite::from_atlas_image(
-            sheet.sprite_sheet.clone(),
-            TextureAtlas { layout: sheet.layout.clone(), index: 0 },
-        ),
-        Transform::from_translation(pos.extend(1.)).with_scale(Vec3::splat(SPRITE_SCALE)),
-        Lamp,
-        Hitbox(LAMP_SIZE),
-    ));
+fn spawn_lamp_at(commands: &mut Commands, image: &LampImage, pos: Vec2) {
+    // Align the bottom of the artwork with the bottom of the checkpoint tile.
+    let art_offset_y = (LAMP_ART_SIZE.y - LAMP_HITBOX_SIZE.y) / 2.;
+
+    commands
+        .spawn((
+            Lamp { available: true },
+            Hitbox(LAMP_HITBOX_SIZE),
+            Transform::from_translation(pos.extend(1.)),
+            Visibility::default(),
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                Sprite {
+                    image: image.0.clone(),
+                    custom_size: Some(LAMP_ART_SIZE),
+                    ..default()
+                },
+                Transform::from_xyz(0., art_offset_y, 0.),
+            ));
+        });
 }
 
 fn touch_lamp(
     player: Single<(&Transform, &mut Player, &mut Health, &Hitbox)>,
-    lamps: Query<(&Transform, &Hitbox), With<Lamp>>,
+    mut lamps: Query<(&Transform, &Hitbox, &mut Lamp)>,
 ) {
     let (player_tf, mut player, mut health, player_box) = player.into_inner();
     let player_pos = player_tf.translation.truncate();
 
-    for (lamp_tf, lamp_box) in &lamps {
+    for (lamp_tf, lamp_box, mut lamp) in &mut lamps {
         let lamp_pos = lamp_tf.translation.truncate();
         if overlaps(player_pos, player_box.0, lamp_pos, lamp_box.0) {
-            health.current = health.max;
+            if lamp.available {
+                health.current = (health.current + 20.).min(health.max);
+                lamp.available = false;
+            }
             player.last_checkpoint = lamp_pos;
+            
         }
     }
 }
 
 fn spawn_lamps(
     mut commands: Commands, 
-    sheet: Res<LampSheet>, 
+    sheet: Res<LampImage>,
     active: Res<ActiveLevel>) 
 {
     for &pos in &active.lamps {

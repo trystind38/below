@@ -53,6 +53,9 @@ pub struct Player {
     pub vel: Vec2,
     pub grounded: bool,
     pub can_fastfall: bool,
+    pub has_fast_shot: bool,
+    pub has_big_shot: bool,
+    pub shot_type: f32,
     pub facing: f32, // 1 = right, -1 = left
     pub stun: f32,   // seconds of knockback left
     pub last_checkpoint: Vec2,
@@ -83,6 +86,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(
                 Update,
                 (
+                    select_shot,
                     move_player,
                     face_cursor,
                     animate_player,
@@ -147,7 +151,9 @@ fn spawn_player(mut commands: Commands, sheet: Res<PlayerSheet>, active: Res<Act
             .with_scale(Vec3::splat(SPRITE_SCALE)),
         Player {
             facing: 1.,
-            // Dying before touching a lamp respawns you at the level start
+            shot_type: 1.,
+            has_fast_shot: true,
+            has_big_shot: true,
             last_checkpoint: active.spawn,
             ..default()
         },
@@ -401,4 +407,21 @@ fn respawn_player(player: Single<(&mut Transform, &mut Player, &mut Health)>) {
     player.vel = Vec2::ZERO;
     player.stun = 0.;
     health.current = health.max;
+}
+
+fn select_shot(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut player: Single<&mut Player>,
+){
+    if keys.any_just_pressed([KeyCode::Digit1])  {
+        player.shot_type = 1.0;
+    }
+    if keys.any_just_pressed([KeyCode::Digit2]) && player.has_big_shot{
+        player.shot_type = 2.0;
+    }
+    if keys.any_just_pressed([KeyCode::Digit3]) && player.has_fast_shot{
+        player.shot_type = 3.0;
+    }
+
+
 }

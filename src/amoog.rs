@@ -13,6 +13,11 @@ use crate::{
     flytrap::{FIREBALL_GRAVITY, Fireball},
 };
 
+// For navigation update
+use crate::pathfinding::astar::*;
+
+const AI_TICK: f32 = 0.25;
+
 const SPRITE_SCALE: f32 = 2.;
 const FRAME_SIZE: u32 = 32;
 const FRAME_COUNT: u32 = 15;
@@ -24,11 +29,11 @@ const SKIN: f32 = 0.01;
 const PROBE: f32 = 8.;
 
 const PATROL_MIN: f32 = TILE_SIZE * 2.;
-const PATROL_MAX: f32 = TILE_SIZE * 6.;
+const PATROL_MAX: f32 = TILE_SIZE * 8.;
 const CHASE_SPEED_MULT: f32 = 1.5;
 
 const LISTEN_TIME: f32 = 0.5;
-const KEEP_AWAY: f32 = 200.;
+const KEEP_AWAY: f32 = 256.;
 const FIRE_RANGE: f32 = 500.;
 const OVERHEAD_RANGE: f32 = TILE_SIZE;
 const MEMORY_TIME: f32 = 4.;
@@ -36,9 +41,9 @@ const VELOCITY_WINDOW: f32 = 1.;
 const MIN_SOUND_GAP: f32 = 0.15;
 const MAX_LEAD_TIME: f32 = 1.5;
 
-const FIRE_COOLDOWN: f32 = 1.5;
-const WINDUP_TIME: f32 = 0.3;
-const SHOT_TIME: f32 = 0.55;
+const FIRE_COOLDOWN: f32 = 1.25;
+const WINDUP_TIME: f32 = 0.25;
+const SHOT_TIME: f32 = 0.50;
 const FIREBALL_SPEED: f32 = 400.;
 const MIN_FLIGHT_TIME: f32 = 0.35;
 const MAX_FLIGHT_TIME: f32 = 1.2;
@@ -78,10 +83,53 @@ pub struct Amoog {
     pub heard: Option<Heard>,
     pub heard_speed: f32,
     pub shot: Option<Shot>,
+    pub grounded: bool,
     listen_timer: f32,
     fire_cooldown: f32,
     patrol_remaining: f32,
     patrol_dir: f32,
+}
+
+// For navigation update
+#[derive(Component, Default)]
+pub struct AmoogNavigation {
+    pub current_node: Option<IVec2>,
+    pub target_node: Option<IVec2>,
+    pub path: Path,
+    pub next_step: usize,
+    pub update_timer: Timer,
+}
+
+impl AmoogNavigation {
+    fn new() -> AmoogNavigation {
+        AmoogNavigation {
+            current_node: None,
+            target_node: None,
+            path: Vec::new(),
+            next_step: 1,
+            update_timer: Timer::from_seconds(
+                AI_TICK,
+                TimerMode::Once
+            ),
+        }
+    }
+}
+
+// copy pasted from gerald.rs
+// there ideally should be a shared module that gerald and amoog use to access functions like this...
+pub fn nearest_node(
+    position: Vec2,
+    graph: &NodeGraph,
+) -> Option<IVec2> {
+    // Find the IVec2 key in neighbors that produces the smallest distance to the given position
+    graph.neighbors.keys().copied().min_by(|a, b| {
+        let a_position = (a.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+        let b_position = (b.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+
+        a_position
+            .distance_squared(position)
+            .total_cmp(&b_position.distance_squared(position))
+    })
 }
 
 #[derive(Component, Default, PartialEq, Eq, Clone, Copy, Debug)]
@@ -182,6 +230,7 @@ fn spawn_amoog_at(commands: &mut Commands, sheet: &AmoogSheet, pos: Vec2) {
             facing: 1.,
             ..default()
         },
+        AmoogNavigation::new(),
         AmoogState::default(),
         AmoogAnimation::default(),
         AMOOG.bundle(),
@@ -190,21 +239,45 @@ fn spawn_amoog_at(commands: &mut Commands, sheet: &AmoogSheet, pos: Vec2) {
     ));
 }
 
+// Helper to make amoog avoid trying to shoot through the wall
+fn has_line_of_sight(from: Vec2, to: Vec2, grid: &CollisionGrid) -> bool {
+    // Convert distance to tile amount
+    let steps = (from.distance(to) / (TILE_SIZE / 4.)).ceil() as usize;
+
+    // move 1 tile distance at a time along a line between the player and amoog
+    // Check if there's a brick that overlaps the point
+    for step in 1..steps {
+        let point = from.lerp(to, step as f32 / steps as f32);
+
+        if grid.near(point, Vec2::ONE).any(|brick| {
+            overlaps(point, Vec2::ONE, brick, Vec2::splat(TILE_SIZE))
+        }) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 fn amoog_decision_tree(
     time: Res<Time>,
     active: Res<ActiveLevel>,
     mut sounds: MessageReader<SoundEvent>,
-    player: Single<&Health, With<Player>>,
+    player: Single<(&Transform, &Health), With<Player>>,
     mut amoogs: Query<(&Transform, &mut Amoog, &mut AmoogState)>,
     grid: Res<CollisionGrid>,
 ) {
     let now = time.elapsed_secs();
     let dt = time.delta_secs();
-    let player_alive = player.current > 0.;
+    let (player_transform, player_health) = *player;
+    let player_pos = player_transform.translation.truncate();
+    let player_alive = player_health.current > 0.;
     let sounds: Vec<SoundEvent> = sounds.read().copied().collect();
 
     for (tf, mut amoog, mut state) in &mut amoogs {
         let pos = tf.translation.truncate();
+
+        let player_in_sight = has_line_of_sight(pos, player_pos, &grid);
 
         let heard = sounds
             .iter()
@@ -230,7 +303,7 @@ fn amoog_decision_tree(
                     && !blocked(pos, away, &grid, &active)
                 {
                     AmoogState::Retreat
-                } else if distance <= FIRE_RANGE {
+                } else if distance <= FIRE_RANGE && player_in_sight {
                     AmoogState::Attack
                 } else {
                     AmoogState::Chase
@@ -296,18 +369,28 @@ fn amoog_movement(
     active: Res<ActiveLevel>,
     player: Single<&Transform, With<Player>>,
     mut amoogs: Query<
-        (&mut Transform, &mut Amoog, &AmoogState, &MoveSpeed, Has<Scared>),
+        (&mut Transform, &mut Amoog, &AmoogState, &MoveSpeed, Has<Scared>, &mut AmoogNavigation),
         Without<Player>,
     >,
     grid: Res<CollisionGrid>,
+    node_graph: Res<NodeGraph>,
 ) {
     let dt = time.delta_secs();
 
-    for (mut tf, mut amoog, state, speed, scared) in &mut amoogs {
+    for (mut tf, mut amoog, state, speed, scared, mut navigation) in &mut amoogs {
+        navigation.update_timer.tick(time.delta());
+
         let pos = tf.translation.truncate();
         let toward = amoog
             .heard
             .map_or(amoog.facing, |heard| (heard.pos.x - pos.x).signum());
+
+        let current_node = nearest_node(pos, &node_graph);
+        let target_node = amoog.heard.and_then(|heard| {
+            nearest_node(heard.pos, &node_graph)
+        });
+
+        navigation.current_node = current_node;
 
         let vx = if scared {
             (pos.x - player.translation.x).signum() * speed.0 * FLEE_SPEED_MULT
@@ -316,7 +399,53 @@ fn amoog_movement(
         } else {
             match state {
                 AmoogState::Patrol => patrol(&mut amoog, speed.0, dt),
-                AmoogState::Chase => toward * speed.0 * CHASE_SPEED_MULT,
+                AmoogState::Chase => {
+
+                    // Find the closest graph nodes to Amoog and the last heard position
+                    navigation.current_node = nearest_node(pos, &node_graph);
+
+                    navigation.target_node = amoog.heard.and_then(
+                        |heard| nearest_node(heard.pos, &node_graph)
+                    );
+
+                    if let (Some(current_node), Some(target_node)) = (navigation.current_node, navigation.target_node) {
+                        // Recalculate the path when needed
+                        if navigation.path.is_empty() || navigation.update_timer.is_finished() {
+                            navigation.path = astar_path(current_node, target_node, &node_graph).unwrap_or_default();
+
+                            navigation.next_step = 1;
+                            navigation.update_timer.reset();
+                        }
+
+                        // Find current position in the path
+                        if let Some(step) = navigation.path.iter().position(|node| *node == current_node) {
+                            navigation.next_step = step + 1;
+                        }
+
+                        // Move toward the next node
+                        if let Some(&next_node) = navigation.path.get(navigation.next_step) {
+                            let next_position = (next_node.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+                            
+                            let traversal_type = node_graph.neighbors.get(&current_node).and_then(
+                                |neighbors| {
+                                    neighbors.iter().find(|Neighbor {position: node, traversal_cost: _, traversal_type: _}| *node == next_node)
+                                })
+                                .map(|Neighbor {position:_, traversal_cost:_, traversal_type}| *traversal_type).unwrap_or(TraversalType::Walk);
+                            
+                            if traversal_type == TraversalType::Jump && amoog.grounded {
+                                amoog.velocity.y = 800.;
+                                amoog.grounded = false;
+                            }
+
+                            (next_position.x - pos.x).signum() * speed.0 * CHASE_SPEED_MULT
+                        } else {
+                            0.
+                        }
+                    } else {
+                        // Direct movement leftover from prior implementation
+                        toward * speed.0 * CHASE_SPEED_MULT
+                    }
+                },
                 AmoogState::Retreat => -toward * speed.0 * CHASE_SPEED_MULT,
                 AmoogState::Listen | AmoogState::Attack => 0.,
             }
@@ -341,6 +470,12 @@ fn amoog_movement(
             if pen.x > SKIN && pen.y > SKIN {
                 tf.translation.y += pen.y * push.y;
                 amoog.velocity.y = 0.;
+
+                if push.y > 0.0 {
+                    amoog.grounded = true;
+                } else {
+                    amoog.grounded = false;
+                }
             }
         }
 

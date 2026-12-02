@@ -255,6 +255,7 @@ fn update_lights(
     fireballs: Query<(Entity, &Transform), With<Fireball>>,
     bullets: Query<(&Transform, &Sprite), With<Bullet>>,
     orbs: Query<(Entity, &Transform), With<Orb>>,
+    lamps: Query<&Transform, With<crate::lamp::Lamp>>,
 ) {
     let (cam_tf, projection) = camera.into_inner();
     let Projection::Orthographic(ortho) = projection else {
@@ -312,6 +313,12 @@ fn update_lights(
         let pos = tf.translation.truncate();
         let f = flicker(now, (entity.to_bits() % 997) as f32, ORB_FLICKER);
         add(pos, pos, ORB_RGB, ORB_LIGHT * f, ORB_LIGHT_RADIUS * f);
+    }
+
+    for lamp in &lamps {
+        let bulb = lamp.translation.truncate() + Vec2::Y * 56.;
+        let amber = linear(Color::srgb(1.0, 0.75, 0.38));
+        add(bulb, bulb, amber, 0.45, 30.);
     }
 
     if let Some(mut material) = materials.get_mut(&darkness.0) {

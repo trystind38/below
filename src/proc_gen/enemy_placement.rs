@@ -4,14 +4,14 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use crate::proc_gen::{
     hallway_gen::{HorzHallway, VertHallway},
-    room_generation::{RoomMap, TileType},
+    room_generation::{Room, RoomMap, TileType},
 };
 
 const FLYTRAP_CHANCE: f64 = 0.6; 
 const FLYTRAP_SPACING: i32 = 6; 
 const CEILING_CLEARANCE: i32 = 4;  
 const GERALD_SPACING: i32 = 5; 
-const WIDE_ROOM: f64 = 16.; 
+const WIDE_ROOM: f64 = 32.; 
 const EXTRA_GERALD_CHANCE: f64 = 0.5;
 const ROOM_MARGIN: i32 = 1; 
 const HIVE_CHANCE: f64 = 0.15;
@@ -169,9 +169,23 @@ pub fn place_enemies(
     spawns
 }
 
-pub fn place_orbs(map: &RoomMap, start_room: Option<usize>, seed: u64) -> Vec<IVec2> {
+pub fn place_orbs(
+    map: &RoomMap,
+    side_rooms: &[Room],
+    start_room: Option<usize>,
+    seed: u64,
+) -> Vec<IVec2> {
     let mut rng = StdRng::seed_from_u64(seed ^ ORB_SALT);
     let mut orbs = Vec::new();
+
+    // Every side room gets one guaranteed orb in the middle of its flat floor
+    for room in side_rooms {
+        let x = (room.x + room.width / 2.) as i32;
+        let y = room.y as i32;
+        if is_floor_spot(map, x, y) {
+            orbs.push(IVec2::new(x, y));
+        }
+    }
 
     for (i, room) in map.rooms.iter().enumerate() {
         if Some(i) == start_room {
