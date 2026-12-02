@@ -46,7 +46,7 @@ fn spawn_lamp_at(commands: &mut Commands, image: &LampImage, pos: Vec2) {
 
     commands
         .spawn((
-            Lamp,
+            Lamp { available: true },
             Hitbox(LAMP_HITBOX_SIZE),
             Transform::from_translation(pos.extend(1.)),
             Visibility::default(),
