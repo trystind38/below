@@ -345,6 +345,7 @@ impl ActiveLevel {
             mut map,
             vert_hallways,
             horz_hallways,
+            side_rooms,
             ..
         } = generate_dungeon(settings);
 
@@ -400,7 +401,7 @@ impl ActiveLevel {
                 Vec2::new((x as f32 + 0.5) * TILE_SIZE, (y as f32 + 0.5) * TILE_SIZE)
             })
             .collect();
-        let orbs = place_orbs(&map, Some(start_room), settings.seed)
+        let orbs = place_orbs(&map, &side_rooms, Some(start_room), settings.seed)
             .into_iter()
             .map(|t| Vec2::new((t.x as f32 + 0.5) * TILE_SIZE, (t.y as f32 + 1.) * TILE_SIZE))
             .collect();

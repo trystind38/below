@@ -17,7 +17,7 @@ pub struct AStarDemoUI;
 use crate:: {
     GameState,
     loading::{ LoadingAssets, despawn_with },
-    pathfinding::astar::*,
+    pathfinding::astar::{TraversalType, Neighbor, NodeGraph, astar_path},
 };
 
 #[derive(Resource)]
@@ -73,11 +73,8 @@ fn setup_astar_demo(
             ("Back", GameState::MainMenu),
         ]
     );
-    let grid = draw_grid(&mut commands, &empty_grid_image);
-    //println!("{:#?}", grid);
 
-    // Uh
-    //println!("A Star Solve!!!!");
+    let grid = draw_grid(&mut commands, &empty_grid_image);
     astar_solve(&mut commands, &grid, empty_grid_image);
 }
 
@@ -175,8 +172,6 @@ fn draw_grid(
         barriers.push((rng.gen_range(0..GRID_SIZE), rng.gen_range(0..GRID_SIZE)));
     }
 
-    //println!("{:?}", barriers);
-
     let mut grid: Vec<GridCell> = vec![];
 
     for y in 0..GRID_SIZE {
@@ -228,7 +223,7 @@ fn astar_solve(
     grid: &Vec<GridCell>,
     empty_grid_image: Res<EmptyGridImage>,
 ) {
-    let mut node_graph: HashMap<IVec2, Neighbors> = HashMap::new();
+    let mut node_graph: NodeGraph = NodeGraph { neighbors: HashMap::new() };
 
     // Construct neighbor HashMap for NodeGraph to hand off to astar
     for y in 0..GRID_SIZE {
@@ -243,7 +238,7 @@ fn astar_solve(
             }
 
             // Create empty list for the current_cell's neighbors.
-            let mut neighbors: Neighbors = vec![];
+            let mut neighbors: Vec<Neighbor> = vec![];
 
             // If the neighbor exists, add it to neighbors with a cost of 1 because this is a grid
 
@@ -251,7 +246,11 @@ fn astar_solve(
             if x > 0 {
                 let left_neighbor: GridCell = grid[vec_index - 1];
                 if left_neighbor.walkable {
-                    neighbors.push((left_neighbor.position, 1, TraversalType::None)); // Traversal type doesn't matter in this demo
+                    neighbors.push( Neighbor {
+                        position: left_neighbor.position,
+                        traversal_cost: 1,
+                        traversal_type: TraversalType::Walk // Traversal type doesn't matter in this demo
+                    });
                 }
             }
 
@@ -259,7 +258,11 @@ fn astar_solve(
             if x < GRID_SIZE - 1 {
                 let right_neighbor: GridCell = grid[vec_index + 1];
                 if right_neighbor.walkable {
-                    neighbors.push((right_neighbor.position, 1, TraversalType::None));
+                    neighbors.push( Neighbor {
+                        position: right_neighbor.position,
+                        traversal_cost: 1,
+                        traversal_type: TraversalType::Walk // Traversal type doesn't matter in this demo
+                    });
                 }
             }
 
@@ -267,7 +270,11 @@ fn astar_solve(
             if y > 0 {
                 let above_neighbor: GridCell = grid[vec_index - GRID_SIZE as usize];
                 if above_neighbor.walkable {
-                    neighbors.push((above_neighbor.position, 1, TraversalType::None));
+                    neighbors.push( Neighbor {
+                        position: above_neighbor.position,
+                        traversal_cost: 1,
+                        traversal_type: TraversalType::Walk // Traversal type doesn't matter in this demo
+                    });
                 }
             }
 
@@ -275,11 +282,15 @@ fn astar_solve(
             if !(y == GRID_SIZE - 1) {
                 let below_neighbor: GridCell = grid[vec_index + GRID_SIZE as usize]; // TODO: Handle edge case of last corner cell?
                 if below_neighbor.walkable {
-                    neighbors.push((below_neighbor.position, 1, TraversalType::None));
+                    neighbors.push( Neighbor {
+                        position: below_neighbor.position,
+                        traversal_cost: 1,
+                        traversal_type: TraversalType::Walk // Traversal type doesn't matter in this demo
+                    });
                 }
             }
 
-            node_graph.insert(current_cell.position, neighbors);
+            node_graph.neighbors.insert(current_cell.position, neighbors);
         }
     }
 
@@ -289,18 +300,13 @@ fn astar_solve(
     let path: Option<Vec<IVec2>>= astar_path(
         start,
         destination,
-        &NodeGraph::new(node_graph)
+        &node_graph
     );
 
     let path = match path {
         Some(path) => path,
         None => vec![],
     };
-
-    // if path.is_empty() {
-    //     println!("Path not found!");
-    //     return;
-    // }
 
     // Draw solved path
     for i in 0..path.len() {
