@@ -3,9 +3,9 @@ use rand::Rng;
 
 use crate::{
     GameState, TILE_SIZE,
-    boss_level::{ARENA_LEFT, is_boss_level},
+    boss_level::{ARENA_LEFT, is_boss_level, lock_tiles},
     flytrap::{FIREBALL_GRAVITY, Fireball},
-    level::ActiveLevel,
+    level::{ActiveLevel, Brick},
     loading::{LoadingAssets, despawn_with},
     player::{PLAYER_SIZE, Player},
     sound::{SoundEvent, SoundKind},
@@ -89,6 +89,7 @@ impl Plugin for BossPlugin {
                     .run_if(in_state(GameState::Playing)),
             )
             .add_systems(Update, animate_boss.run_if(in_state(GameState::Playing)))
+            .add_systems(Update, check_boss_defeated.run_if(in_state(GameState::Playing)))
             .add_systems(OnExit(GameState::Playing), despawn_with::<Boss>);
     }
 }
@@ -242,6 +243,24 @@ fn boss_movement(
             boss.facing = boss.velocity.x.signum();
         }
     }
+}
+
+fn check_boss_defeated(
+    active: Res<ActiveLevel>,
+    bosses: Query<&Health, With<Boss>>,
+    bricks: Query<&Transform, With<Brick>>,
+    mut next_state: ResMut<NextState<GameState>>,
+) {
+    if !is_boss_level(&active){
+        return;
+        
+    }
+    let door = lock_tiles()[0]; //first door tile
+    let sealed = bricks.iter().any(|t| t.translation.truncate() == door);
+    if sealed && bosses.iter().all(|h| h.current <= 0.0) {
+        next_state.set(GameState::Win);
+    }
+
 }
 
 fn boss_shoot(

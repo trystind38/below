@@ -71,6 +71,7 @@ enum GameState {
     Mst,
     AISlideshow,
     AStar,
+    Win,
 }
 
 fn main() {

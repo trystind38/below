@@ -41,7 +41,7 @@ fn boss_spawn() -> Vec2 {
 }
 
 // The doorway tiles that fill in behind the player
-fn lock_tiles() -> Vec<Vec2> {
+pub fn lock_tiles() -> Vec<Vec2> {
     let x = ((ARENA_LEFT - 1) as f32 + 0.5) * TILE_SIZE;
     (1..=DOOR_ROWS)
         .map(|y| Vec2::new(x, (y as f32 + 0.5) * TILE_SIZE))

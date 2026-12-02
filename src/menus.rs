@@ -86,8 +86,10 @@ impl Plugin for MenuPlugin {
         )
         .add_systems(OnEnter(GameState::PreviewLevelOne), setup_room_controls)
         .add_systems(OnEnter(GameState::PreviewLevelTwo), setup_room_controls)
+        .add_systems(OnEnter(GameState::Win), setup_win_screen)
         .add_systems(OnExit(GameState::PreviewLevelOne), despawn_with::<MenuUi>)
         .add_systems(OnExit(GameState::PreviewLevelTwo), despawn_with::<MenuUi>)
+        .add_systems(OnExit(GameState::Win), despawn_with::<MenuUi>)
         .add_systems(Update, (escape_navigation, next_slide.run_if(in_state(GameState::AISlideshow))));
     }
 }
@@ -167,6 +169,17 @@ fn setup_proc_gen_menu(mut commands: Commands) {
             ("Room Generation", GameState::RoomGeneration),
             ("Delaunay Triangulation", GameState::Triangulation),
             ("MST", GameState::Mst),
+            ("Back", GameState::MainMenu),
+        ],
+    );
+}
+
+fn setup_win_screen(mut commands: Commands) {
+    spawn_menu(
+        &mut commands,
+        "You win!",
+        &[],
+        &[
             ("Back", GameState::MainMenu),
         ],
     );
