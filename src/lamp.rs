@@ -13,7 +13,9 @@ const LAMP_HITBOX_SIZE: Vec2 = Vec2::new(TILE_SIZE, TILE_SIZE);
 const LAMP_ART_SIZE: Vec2 = Vec2::new(TILE_SIZE, TILE_SIZE * 3.);
 
 #[derive(Component)]
-pub struct Lamp;
+pub struct Lamp{
+    available: bool,
+}
 
 #[derive(Resource)]
 struct LampImage(Handle<Image>);
@@ -63,16 +65,20 @@ fn spawn_lamp_at(commands: &mut Commands, image: &LampImage, pos: Vec2) {
 
 fn touch_lamp(
     player: Single<(&Transform, &mut Player, &mut Health, &Hitbox)>,
-    lamps: Query<(&Transform, &Hitbox), With<Lamp>>,
+    mut lamps: Query<(&Transform, &Hitbox, &mut Lamp)>,
 ) {
     let (player_tf, mut player, mut health, player_box) = player.into_inner();
     let player_pos = player_tf.translation.truncate();
 
-    for (lamp_tf, lamp_box) in &lamps {
+    for (lamp_tf, lamp_box, mut lamp) in &mut lamps {
         let lamp_pos = lamp_tf.translation.truncate();
         if overlaps(player_pos, player_box.0, lamp_pos, lamp_box.0) {
-            health.current = health.max;
+            if lamp.available {
+                health.current = (health.current + 20.).min(health.max);
+                lamp.available = false;
+            }
             player.last_checkpoint = lamp_pos;
+            
         }
     }
 }
