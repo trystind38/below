@@ -9,7 +9,7 @@ use crate::{
     loading::{LoadingAssets, despawn_with},
     proc_gen::enemy_placement::FlytrapFacing,
     player::{Player, PlayerSystems},
-    stats::{HIT_COOLDOWN, Health, HitCooldown, Hitbox, Invulnerable, STRAIGHT_FLYTRAP},
+    stats::{Damage, HIT_COOLDOWN, Health, HitCooldown, Hitbox, Invulnerable, STRAIGHT_FLYTRAP},
 };
 
 const FLYTRAP_DRAW_SIZE: Vec2 = Vec2::new(64., 64.);
@@ -214,7 +214,7 @@ fn move_fireballs(
 
 fn fireball_hits_player(
     mut commands: Commands,
-    fireballs: Query<(Entity, &Transform), With<Fireball>>,
+    fireballs: Query<(Entity, &Transform, Option<&Damage>), With<Fireball>>,
     player: Single<(&Transform, &Hitbox, &mut Health, &mut HitCooldown), With<Player>>,
 ) {
     let (player_tf, player_box, mut health, mut cooldown) = player.into_inner();
@@ -223,7 +223,7 @@ fn fireball_hits_player(
     }
 
     let player_pos = player_tf.translation.truncate();
-    for (entity, tf) in &fireballs {
+    for (entity, tf, damage) in &fireballs {
         if !overlaps(
             tf.translation.truncate(),
             FIREBALL_SIZE,
@@ -236,7 +236,7 @@ fn fireball_hits_player(
         // Fireballs fizzle on the player even during i-frames
         commands.entity(entity).despawn();
         if cooldown.0 <= 0. {
-            health.current = (health.current - FIREBALL_DAMAGE).max(0.);
+            health.current = (health.current - damage.map_or(FIREBALL_DAMAGE, |d| d.0)).max(0.);
             cooldown.0 = HIT_COOLDOWN;
         }
     }
