@@ -89,6 +89,13 @@ pub const AMOOG: EnemyStats = EnemyStats {
     speed: 128.0,
 };
 
+pub const BOSS: EnemyStats = EnemyStats {
+    health: 300.0,
+    damage: 25.0,
+    speed: 250.0,
+};
+pub const BOSS_FIREBALL_DAMAGE: f32 = 20.0;
+
 pub const STRAIGHT_FLYTRAP: EnemyStats = EnemyStats {
     health: f32::INFINITY,
     damage: 30.0,

@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{audio::Volume, prelude::*};
 use rand::Rng;
 
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
     loading::{LoadingAssets, despawn_with},
     player::{PLAYER_SIZE, Player},
     sound::{SoundEvent, SoundKind},
-    stats::{AMOOG, Health, HitCooldown, Hitbox},
+    stats::{BOSS, BOSS_FIREBALL_DAMAGE, Damage, Health, HitCooldown, Hitbox},
 };
 
 const SPRITE_SCALE: f32 = 2.;
@@ -17,6 +17,14 @@ const FRAME_SIZE: UVec2 = UVec2::new(88, 64);
 const FRAME_COUNT: u32 = 12;
 const BOSS_SIZE: Vec2 = Vec2::new(120., 72.);
 const SWIM_SIZE: Vec2 = Vec2::new(160., 100.);
+const MUSIC_INTRO_LENGTH: f32 = 6.4;
+const MUSIC_VOLUME: f32 = 0.6;
+const HEALTH_BAR_SIZE: Vec2 = Vec2::new(140., 8.);
+const HEALTH_BAR_BORDER: f32 = 2.;
+const HEALTH_BAR_OFFSET: f32 = 72.;
+const HEALTH_BAR_Z: f32 = 45.;
+const HEALTH_BAR_GOLD: Color = Color::srgb(1., 0.78, 0.2);
+const HEALTH_BAR_BACK: Color = Color::srgb(0.16, 0.12, 0.04);
 const BOSS_SPEED: Vec2 = Vec2::new(250., 200.);
 
 const MEMORY_TIME: f32 = 4.;
@@ -75,6 +83,26 @@ pub struct BossSheet {
     image: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
     fireball: Handle<Image>,
+    music_intro: Handle<AudioSource>,
+    music_loop: Handle<AudioSource>,
+}
+
+#[derive(Component)]
+struct BossMusic;
+
+#[derive(Component)]
+struct BossHealthBar {
+    boss: Entity,
+}
+
+#[derive(Component)]
+struct BossHealthFill {
+    boss: Entity,
+}
+
+#[derive(Component)]
+struct BossMusicCue {
+    timer: f32,
 }
 
 pub struct BossPlugin;
@@ -89,7 +117,17 @@ impl Plugin for BossPlugin {
             )
             .add_systems(Update, animate_boss.run_if(in_state(GameState::Playing)))
             .add_systems(Update, check_boss_defeated.run_if(in_state(GameState::Playing)))
-            .add_systems(OnExit(GameState::Playing), despawn_with::<Boss>);
+            .add_systems(Update, start_boss_music_loop.run_if(in_state(GameState::Playing)))
+            .add_systems(Update, update_boss_health_bar.run_if(in_state(GameState::Playing)))
+            .add_systems(
+                OnExit(GameState::Playing),
+                (
+                    despawn_with::<Boss>,
+                    despawn_with::<BossMusic>,
+                    despawn_with::<BossHealthBar>,
+                    despawn_with::<BossHealthFill>,
+                ),
+            );
     }
 }
 
@@ -101,8 +139,12 @@ fn load_boss(
 ) {
     let image: Handle<Image> = asset_server.load("enemy/angler_sheet.png");
     let fireball: Handle<Image> = asset_server.load("enemy/fireball.png");
+    let music_intro: Handle<AudioSource> = asset_server.load("sounds/boss/boss_intro_1.ogg");
+    let music_loop: Handle<AudioSource> = asset_server.load("sounds/boss/boss_loop_1.ogg");
     loading_assets.0.push(image.clone().untyped());
     loading_assets.0.push(fireball.clone().untyped());
+    loading_assets.0.push(music_intro.clone().untyped());
+    loading_assets.0.push(music_loop.clone().untyped());
 
     let layout = layouts.add(TextureAtlasLayout::from_grid(
         FRAME_SIZE,
@@ -116,6 +158,8 @@ fn load_boss(
         image,
         layout,
         fireball,
+        music_intro,
+        music_loop,
     });
 }
 
@@ -129,10 +173,36 @@ pub fn spawn_boss(commands: &mut Commands, sheet: &BossSheet) {
         TILE_SIZE + BOSS_SIZE.y / 2. + 1.* TILE_SIZE,
     );
     spawn_boss_at(commands, sheet, pos);
+    commands.spawn((
+        AudioPlayer::new(sheet.music_intro.clone()),
+        PlaybackSettings::DESPAWN.with_volume(Volume::Linear(MUSIC_VOLUME)),
+        BossMusic,
+    ));
+    commands.spawn((BossMusicCue { timer: 0. }, BossMusic));
+}
+
+fn start_boss_music_loop(
+    mut commands: Commands,
+    time: Res<Time>,
+    sheet: Res<BossSheet>,
+    mut cues: Query<(Entity, &mut BossMusicCue)>,
+) {
+    for (entity, mut cue) in &mut cues {
+        cue.timer += time.delta_secs();
+        if cue.timer < MUSIC_INTRO_LENGTH {
+            continue;
+        }
+        commands.entity(entity).despawn();
+        commands.spawn((
+            AudioPlayer::new(sheet.music_loop.clone()),
+            PlaybackSettings::LOOP.with_volume(Volume::Linear(MUSIC_VOLUME)),
+            BossMusic,
+        ));
+    }
 }
 
 fn spawn_boss_at(commands: &mut Commands, sheet: &BossSheet, pos: Vec2) {
-    commands.spawn((
+    let boss = commands.spawn((
         Sprite::from_atlas_image(
             sheet.image.clone(),
             TextureAtlas {
@@ -147,10 +217,62 @@ fn spawn_boss_at(commands: &mut Commands, sheet: &BossSheet, pos: Vec2) {
             ..default()
         },
         BossAnimation::default(),
-        AMOOG.bundle(),
+        BOSS.bundle(),
         Hitbox(BOSS_SIZE),
         HitCooldown::default(),
+    )).id();
+
+    let bar_pos = pos + Vec2::Y * HEALTH_BAR_OFFSET;
+    commands.spawn((
+        Sprite {
+            color: HEALTH_BAR_BACK,
+            custom_size: Some(HEALTH_BAR_SIZE + Vec2::splat(HEALTH_BAR_BORDER * 2.)),
+            ..default()
+        },
+        Transform::from_translation(bar_pos.extend(HEALTH_BAR_Z)),
+        BossHealthBar { boss },
     ));
+    commands.spawn((
+        Sprite {
+            color: HEALTH_BAR_GOLD,
+            custom_size: Some(HEALTH_BAR_SIZE),
+            ..default()
+        },
+        Transform::from_translation(bar_pos.extend(HEALTH_BAR_Z + 0.1)),
+        BossHealthFill { boss },
+    ));
+}
+
+fn update_boss_health_bar(
+    mut commands: Commands,
+    bosses: Query<(&Transform, &Health), With<Boss>>,
+    mut bars: Query<(Entity, &BossHealthBar, &mut Transform), Without<Boss>>,
+    mut fills: Query<
+        (Entity, &BossHealthFill, &mut Transform, &mut Sprite),
+        (Without<Boss>, Without<BossHealthBar>),
+    >,
+) {
+    for (entity, bar, mut tf) in &mut bars {
+        let Ok((boss_tf, _)) = bosses.get(bar.boss) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        let pos = boss_tf.translation.truncate() + Vec2::Y * HEALTH_BAR_OFFSET;
+        tf.translation = pos.extend(HEALTH_BAR_Z);
+    }
+
+    for (entity, fill, mut tf, mut sprite) in &mut fills {
+        let Ok((boss_tf, health)) = bosses.get(fill.boss) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        let fraction = (health.current / health.max).clamp(0., 1.);
+        let width = HEALTH_BAR_SIZE.x * fraction;
+        let left = boss_tf.translation.x - HEALTH_BAR_SIZE.x / 2.;
+        let pos = Vec2::new(left + width / 2., boss_tf.translation.y + HEALTH_BAR_OFFSET);
+        tf.translation = pos.extend(HEALTH_BAR_Z + 0.1);
+        sprite.custom_size = Some(Vec2::new(width, HEALTH_BAR_SIZE.y));
+    }
 }
 
 // The boss tracks the player by sound
@@ -275,6 +397,7 @@ fn boss_shoot(
                         Fireball {
                             vel: aim(heard, boss.heard_speed, from, now, dt),
                         },
+                        Damage(BOSS_FIREBALL_DAMAGE),
                     ));
                 }
             }
