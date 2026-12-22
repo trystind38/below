@@ -42,6 +42,8 @@ const MAX_FLIGHT_TIME: f32 = 1.2;
 const FIREBALL_DRAW_SIZE: Vec2 = Vec2::new(24., 24.);
 const LURE: Vec2 = Vec2::new(71., 27.);
 const LURE_FLARE: f32 = 0.6;
+const FIREBALLS_PER_SHOT: u32 = 3;
+const FIREBALL_SPREAD: f32 = 130.; // distance between where neighboring fireballs are aimed
 
 const SWIM_FRAME: usize = 0;
 const SWIM_FRAMES: usize = 8;
@@ -387,18 +389,26 @@ fn boss_shoot(
                 shot.fired = true;
                 if let Some(heard) = boss.heard {
                     let from = lure_position(tf, &boss);
-                    commands.spawn((
-                        Sprite {
-                            image: sheet.fireball.clone(),
-                            custom_size: Some(FIREBALL_DRAW_SIZE),
-                            ..default()
-                        },
-                        Transform::from_translation(from.extend(3.)),
-                        Fireball {
-                            vel: aim(heard, boss.heard_speed, from, now, dt),
-                        },
-                        Damage(BOSS_FIREBALL_DAMAGE),
-                    ));
+                    // A fan of fireballs: one on target, the rest to either side of it
+                    for i in 0..FIREBALLS_PER_SHOT {
+                        let side = i as f32 - (FIREBALLS_PER_SHOT - 1) as f32 / 2.;
+                        let spread = Heard {
+                            pos: heard.pos + Vec2::X * side * FIREBALL_SPREAD,
+                            ..heard
+                        };
+                        commands.spawn((
+                            Sprite {
+                                image: sheet.fireball.clone(),
+                                custom_size: Some(FIREBALL_DRAW_SIZE),
+                                ..default()
+                            },
+                            Transform::from_translation(from.extend(3.)),
+                            Fireball {
+                                vel: aim(spread, boss.heard_speed, from, now, dt),
+                            },
+                            Damage(BOSS_FIREBALL_DAMAGE),
+                        ));
+                    }
                 }
             }
             boss.shot = (shot.elapsed < SHOT_TIME).then_some(shot);
