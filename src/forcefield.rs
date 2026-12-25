@@ -6,7 +6,7 @@ use crate::{
     player::Player,
 };
 
-const FORCEFIELD_KEY: KeyCode = KeyCode::KeyG;
+const FORCEFIELD_KEY: KeyCode = KeyCode::KeyE;
 const FORCEFIELD_TIME: f32 = 7.; // seconds it lasts
 
 // Enemies deal this fraction of their normal damage while the field is up.

@@ -14,7 +14,7 @@ use crate::{
     proc_gen::{
         dungeon_generation::{DungeonLayout, generate_dungeon},
         enemy_placement::{EnemySpawns, place_enemies, place_orbs},
-        room_generation::{DungeonSpecs, LEVEL_TWO, RoomMap, RoomPreview, TileType},
+        room_generation::{DungeonSpecs, LEVEL_TWO, Room, RoomMap, RoomPreview, TileType},
     },
     pathfinding::{
         astar::NodeGraph,
@@ -293,6 +293,29 @@ pub fn setup_level(
     spawn_tile(&mut commands, &brick_image, t);
 }
 
+// The open tile nearest the middle of the room that stands on the room's floor.
+// Columns over a shaft or hole are skipped so lamps never hang in mid air.
+fn lamp_position(map: &RoomMap, room: &Room) -> Option<Vec2> {
+    let wall = |x: usize, y: usize| matches!(map.tiles[y * map.width + x], TileType::Wall);
+    let center = (room.x + room.width / 2.) as usize;
+    let floor = room.y as usize;
+    let top = (room.y + room.height) as usize;
+
+    (0..room.width as usize / 2)
+        .flat_map(|offset| [center - offset, center + offset])
+        .find_map(|x| {
+            if !wall(x, floor - 1) {
+                return None;
+            }
+            // Terrain hills can raise the floor, so climb until the tile is open
+            let y = (floor..top).find(|&y| !wall(x, y))?;
+            Some(Vec2::new(
+                (x as f32 + 0.5) * TILE_SIZE,
+                (y as f32 + 0.5) * TILE_SIZE,
+            ))
+        })
+}
+
 // True if any of the 8 tiles around (x, y) is open. 
 pub fn touches_open_space(map: &RoomMap, x: usize, y: usize) -> bool {
     (-1..=1).any(|dy: i32| {
@@ -391,15 +414,7 @@ impl ActiveLevel {
         let lamps: Vec<Vec2> = map
             .rooms
             .iter()
-            .map(|room| {
-                let x = (room.x + room.width / 2.) as usize;
-                let mut y = room.y as usize;
-                // Terrain hills can raise the floor, so climb until the tile is open
-                while matches!(map.tiles[y * map.width + x], TileType::Wall) {
-                    y += 1;
-                }
-                Vec2::new((x as f32 + 0.5) * TILE_SIZE, (y as f32 + 0.5) * TILE_SIZE)
-            })
+            .filter_map(|room| lamp_position(&map, room))
             .collect();
         let orbs = place_orbs(&map, &side_rooms, Some(start_room), settings.seed)
             .into_iter()

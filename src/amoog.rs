@@ -121,15 +121,28 @@ pub fn nearest_node(
     position: Vec2,
     graph: &NodeGraph,
 ) -> Option<IVec2> {
-    // Find the IVec2 key in neighbors that produces the smallest distance to the given position
-    graph.neighbors.keys().copied().min_by(|a, b| {
-        let a_position = (a.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
-        let b_position = (b.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE;
+    let distance = |node: &IVec2| {
+        ((node.as_vec2() + Vec2::splat(0.5)) * TILE_SIZE).distance_squared(position)
+    };
+    let closer = |a: &IVec2, b: &IVec2| distance(a).total_cmp(&distance(b));
+    let center = (position / TILE_SIZE).floor().as_ivec2();
 
-        a_position
-            .distance_squared(position)
-            .total_cmp(&b_position.distance_squared(position))
-    })
+    // Check the tiles around the position first, widening the square if needed
+    for radius in [2, 4, 8, 16] {
+        let best = (-radius..=radius)
+            .flat_map(|y| (-radius..=radius).map(move |x| center + IVec2::new(x, y)))
+            .filter(|node| graph.neighbors.contains_key(node))
+            .min_by(closer);
+        // Only trust it if nothing outside the square could be closer
+        if let Some(node) = best {
+            if distance(&node) <= (radius as f32 * TILE_SIZE).powi(2) {
+                return Some(node);
+            }
+        }
+    }
+
+    // Nothing nearby: search the whole graph
+    graph.neighbors.keys().copied().min_by(closer)
 }
 
 #[derive(Component, Default, PartialEq, Eq, Clone, Copy, Debug)]
@@ -385,13 +398,6 @@ fn amoog_movement(
             .heard
             .map_or(amoog.facing, |heard| (heard.pos.x - pos.x).signum());
 
-        let current_node = nearest_node(pos, &node_graph);
-        let target_node = amoog.heard.and_then(|heard| {
-            nearest_node(heard.pos, &node_graph)
-        });
-
-        navigation.current_node = current_node;
-
         let vx = if scared {
             (pos.x - player.translation.x).signum() * speed.0 * FLEE_SPEED_MULT
         } else if amoog.shot.is_some() {
@@ -410,7 +416,8 @@ fn amoog_movement(
 
                     if let (Some(current_node), Some(target_node)) = (navigation.current_node, navigation.target_node) {
                         // Recalculate the path when needed
-                        if navigation.path.is_empty() || navigation.update_timer.is_finished() {
+                        // Waiting for the timer even with no path stops a failed search repeating every frame
+                        if navigation.update_timer.is_finished() {
                             navigation.path = astar_path(current_node, target_node, &node_graph).unwrap_or_default();
 
                             navigation.next_step = 1;

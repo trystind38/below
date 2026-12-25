@@ -1,3 +1,6 @@
+// No console window behind the game in release builds
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use bevy::{prelude::*, window::PresentMode};
 
 mod pathfinding;
@@ -13,6 +16,11 @@ mod gun;
 mod health_bar;
 mod hivemind;
 mod hivemind_controller;
+mod intro;
+mod hud;
+mod ending;
+mod game_over;
+mod pause;
 mod level;
 mod lighting;
 mod light_burst;
@@ -42,7 +50,7 @@ mod proc_gen {
     pub mod triangulation_helpers;
 }
 
-const TITLE: &str = "Below - Level Demo";
+const TITLE: &str = "Below (Beta)";
 const WIN_W: f32 = 1280.;
 const WIN_H: f32 = 720.;
 
@@ -62,6 +70,11 @@ enum GameState {
     #[default]
     Loading,
     MainMenu,
+    Title,
+    Intro,
+    Controls,
+    GameOver,
+    Ending,
     Playing,
     RoomGeneration,
     ProcGenMenu,
@@ -134,6 +147,11 @@ fn main() {
             boss_level::BossLevelPlugin,
             boss::BossPlugin,
             level_progress::LevelProgressPlugin,
+            intro::IntroPlugin,
+            pause::PausePlugin,
+            game_over::GameOverPlugin,
+            hud::HudPlugin,
+            ending::EndingPlugin,
         ))
         .add_plugins(collision_grid::CollisionGridPlugin)
         // Run the game

@@ -4,9 +4,11 @@ use crate::{
     GameState, TILE_SIZE,
     camera::CameraTarget,
     combat::blink_color,
+    game_over::{Deaths, MAX_DEATHS},
     gun::CursorWorld,
     collision_grid::CollisionGrid,
     level::ActiveLevel,
+    level_progress::{CurrentLevel, LevelId, start_level},
     loading::{LoadingAssets, despawn_with},
     shining_road::ShiningRoad,
     sound::{SoundEvent, SoundKind},
@@ -90,7 +92,6 @@ impl Plugin for PlayerPlugin {
                     move_player,
                     face_cursor,
                     animate_player,
-                    damage_player,
                     tint_player,
                     respawn_player,
                 )
@@ -212,7 +213,7 @@ fn move_player(
     }
 
     // Single jump: only from the floor
-    if keys.any_just_pressed([KeyCode::Space, KeyCode::KeyW, KeyCode::ArrowUp]) {
+    if keys.any_just_pressed([KeyCode::Space, KeyCode::ArrowUp]) {
         player.jump_buffer = JUMP_BUFFER;
     }
     if player.grounded && player.jump_buffer > 0. {
@@ -365,19 +366,6 @@ fn penetration(player: Vec3, tile: Vec3) -> (Vec2, Vec2) {
     (pen, d.signum())
 }
 
-fn damage_player(health: Single<(&mut Health, &Player)>, keys: Res<ButtonInput<KeyCode>>) {
-    let (mut health, _player) = health.into_inner();
-    if keys.any_just_pressed([KeyCode::KeyJ]) {
-        health.current = (health.current - 20.0).max(0.0);
-    }
-    if keys.any_just_pressed([KeyCode::KeyK]) {
-        health.current = health.max;
-    }
-    if keys.any_just_pressed([KeyCode::KeyL]) {
-        health.max = (health.max + 20.0).min(200.0);
-    }
-}
-
 fn tint_player(
     time: Res<Time>,
     player: Single<(&Health, &HitCooldown, &mut Sprite), With<Player>>,
@@ -396,9 +384,25 @@ fn tint_player(
     };
 }
 
-fn respawn_player(player: Single<(&mut Transform, &mut Player, &mut Health)>) {
+fn respawn_player(
+    player: Single<(&mut Transform, &mut Player, &mut Health)>,
+    mut active: ResMut<ActiveLevel>,
+    mut current: ResMut<CurrentLevel>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut deaths: ResMut<Deaths>,
+) {
     let (mut tf, mut player, mut health) = player.into_inner();
     if health.current > 0. {
+        return;
+    }
+    deaths.0 += 1;
+    if deaths.0 >= MAX_DEATHS {
+        next_state.set(GameState::GameOver);
+        return;
+    }
+    // Dying in the boss level restarts the whole fight
+    if current.0 == LevelId::Boss {
+        start_level(LevelId::Boss, &mut active, &mut current, &mut next_state);
         return;
     }
     tf.translation.x = player.last_checkpoint.x;

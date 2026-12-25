@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use bevy::{
     color::palettes::css::*,
     prelude::*,
@@ -152,6 +154,9 @@ pub fn identify_neighbors(
 
 
 
+    // Same tiles as a set, so checking one doesn't mean searching the whole list
+    let walkable: HashSet<IVec2> = walkable_tiles.iter().copied().collect();
+
     // Add every simple left or right neighbor on the same x plane
     for &current_node in walkable_tiles {
         // New set of neighbors for each node
@@ -165,7 +170,7 @@ pub fn identify_neighbors(
         for direction in [-1,1] {
             // If there's a node left or right that is traversable
             let possible = current_node + IVec2::new(direction, 0);
-            if walkable_tiles.contains(&possible) {
+            if walkable.contains(&possible) {
                 neighbors.push( Neighbor {
                     position: possible,
                     traversal_cost: 1,
@@ -227,7 +232,7 @@ pub fn identify_neighbors(
 
                     if matches!(map.tiles[landing_space], TileType::Empty)
                         && matches!(map.tiles[landing_space + map.width], TileType::Empty) // Edge case to check for the block above the landing_space
-                        && walkable_tiles.contains(&possible) {
+                        && walkable.contains(&possible) {
                         // This means that there's a walkable tile, meaning a jump can be done to this node!
                         let cost = manhattan_distance(current_node, possible);
 
@@ -260,7 +265,7 @@ pub fn identify_neighbors(
                 let current_x = x;
 
                 // Is the tile at current_node.x + current_x walkable? If so, you can't fall from here.
-                if walkable_tiles.contains(&IVec2::new(current_x, current_node.y)) {
+                if walkable.contains(&IVec2::new(current_x, current_node.y)) {
                     break;
                 }
 
@@ -275,7 +280,7 @@ pub fn identify_neighbors(
                     let possible = IVec2::new(current_x, y);
 
                     // There's a tile that can be fallen onto
-                    if walkable_tiles.contains(&possible) {
+                    if walkable.contains(&possible) {
                         // Fall cost can't be just 1 anymore..
                         // Should it be based on fall distance?
                         let cost = manhattan_distance(current_node, possible);
