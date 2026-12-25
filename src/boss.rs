@@ -366,7 +366,7 @@ fn check_boss_defeated(
     let door = lock_tiles()[0]; //first door tile
     let sealed = bricks.iter().any(|t| t.translation.truncate() == door);
     if sealed && bosses.iter().all(|h| h.current <= 0.0) {
-        next_state.set(GameState::Win);
+        next_state.set(GameState::Ending);
     }
 
 }
