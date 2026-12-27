@@ -43,6 +43,9 @@ pub struct LevelTwoArt {
     mineral: Handle<Image>,
 }
 
+// Longest run of hidden wall tiles drawn as a single sprite
+const MAX_STRIP: usize = 16;
+
 pub const LEVEL_TWO_BACKGROUND: Color = Color::srgb(0.13, 0.21, 0.16);
 
 impl LevelTwoArt {
@@ -179,37 +182,66 @@ pub fn setup_level(
             Background,
         ));
 
+        let wall_sprite = |index: usize| {
+            if is_level_two {
+                level_two_art.wall_sprite(minerals[index])
+            } else {
+                Sprite {
+                    image: brick_image.0.clone(),
+                    custom_size: Some(Vec2::splat(TILE_SIZE)),
+                    ..default()
+                }
+            }
+        };
+
         for y in 0..map.height {
-            for x in 0..map.width {
+            let mut x = 0;
+            while x < map.width {
                 let index = y * map.width + x;
                 if !matches!(map.tiles[index], TileType::Wall) {
+                    x += 1;
                     continue;
                 }
 
+                let mut sprite = wall_sprite(index);
+                let mut length = 1;
+                // Only exposed walls need collision, and each of those stays a single tile
+                let exposed = touches_open_space(map, x, y);
+
+                // Hidden walls never collide, so a row of matching ones is drawn as one sprite.
+                // This cuts the number of objects Bevy has to process every frame.
+                if !exposed {
+                    while length < MAX_STRIP && x + length < map.width {
+                        let next = index + length;
+                        if !matches!(map.tiles[next], TileType::Wall)
+                            || touches_open_space(map, x + length, y)
+                            || (is_level_two && minerals[next] != minerals[index])
+                        {
+                            break;
+                        }
+                        length += 1;
+                    }
+                    sprite.custom_size = Some(Vec2::new(length as f32 * TILE_SIZE, TILE_SIZE));
+                    sprite.image_mode = SpriteImageMode::Tiled {
+                        tile_x: true,
+                        tile_y: true,
+                        // the art is 16px and a tile is 32 units
+                        stretch_value: 2.,
+                    };
+                }
+
                 let translation = Vec3::new(
-                    (x as f32 + 0.5) * TILE_SIZE,
+                    (x as f32 + length as f32 / 2.) * TILE_SIZE,
                     (y as f32 + 0.5) * TILE_SIZE,
                     1.,
                 );
-
-                let sprite = if is_level_two {
-                    level_two_art.wall_sprite(minerals[index])
-                } else {
-                    Sprite {
-                        image: brick_image.0.clone(),
-                        custom_size: Some(Vec2::splat(TILE_SIZE)),
-                        ..default()
-                    }
-                };
-
                 let mut tile = commands.spawn((sprite, Transform::from_translation(translation)));
-
-                // Only exposed walls need collision.
-                if touches_open_space(map, x, y) {
+                if exposed {
                     tile.insert(Brick);
                 } else {
                     tile.insert(BuriedTile);
                 }
+                x += length;
             }
         }
 

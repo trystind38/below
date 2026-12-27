@@ -31,6 +31,9 @@ const STORY_SIZE: f32 = 24.;
 #[derive(Resource)]
 pub struct PixelFont(pub Handle<Font>);
 
+#[derive(Resource)]
+pub struct TypeSound(Handle<AudioSource>);
+
 #[derive(Component)]
 struct TitleScreen;
 
@@ -61,7 +64,7 @@ pub struct IntroPlugin;
 impl Plugin for IntroPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Typewriter>()
-            .add_systems(Startup, load_font)
+            .add_systems(Startup, (load_font, load_type_sound))
             .add_systems(OnEnter(GameState::MainMenu), skip_level_select)
             .add_systems(OnEnter(GameState::Title), spawn_title)
             .add_systems(OnEnter(GameState::Intro), spawn_intro)
@@ -215,6 +218,8 @@ fn run_intro(
     mut typed: Single<&mut Text, With<TypedText>>,
     mut hidden: Single<&mut TextSpan, With<HiddenText>>,
     mut next_state: ResMut<NextState<GameState>>,
+    mut commands: Commands,
+    sound: Res<TypeSound>,
 ) {
     let mut done = keys.just_pressed(KeyCode::Escape);
     let length = STORY[writer.screen].chars().count() as f32;
@@ -229,7 +234,9 @@ fn run_intro(
             done = true;
         }
     } else {
+        let before = writer.typed as usize;
         writer.typed += CHARS_PER_SECOND * time.delta_secs();
+        play_type_sound(&mut commands, &sound, STORY[writer.screen], before, writer.typed as usize);
     }
 
     if done {
@@ -285,4 +292,32 @@ fn spawn_play_again(mut commands: Commands, font: Res<PixelFont>) {
                 },
             );
         });
+}
+
+fn load_type_sound(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut loading_assets: ResMut<LoadingAssets>,
+) {
+    let sound: Handle<AudioSource> = asset_server.load("sounds/ui/type.ogg");
+    loading_assets.0.push(sound.clone().untyped());
+    commands.insert_resource(TypeSound(sound));
+}
+
+// One click each time a new letter appears. `before` and `after` count the letters shown.
+pub fn play_type_sound(
+    commands: &mut Commands,
+    sound: &TypeSound,
+    line: &str,
+    before: usize,
+    after: usize,
+) {
+    let new_letter = line
+        .chars()
+        .take(after)
+        .skip(before)
+        .any(|c| !c.is_whitespace());
+    if new_letter {
+        commands.spawn((AudioPlayer(sound.0.clone()), PlaybackSettings::DESPAWN));
+    }
 }

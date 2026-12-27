@@ -75,6 +75,7 @@ enum GameState {
     Controls,
     GameOver,
     Ending,
+    Credits,
     Playing,
     RoomGeneration,
     ProcGenMenu,
